@@ -1,50 +1,47 @@
 package people;
 
-import java.time.*;
-import java.util.*;
-import static storage.Checks.*;
 import management.Admission;
 import management.records.Appointment;
 import management.records.MedicalRecord;
 
-public final class Patient extends Person {
-    private static final long serialVersionUID = 1L;
+import java.time.LocalDate;
+import java.util.List;
+
+public class Patient extends Person{
     private String emergencyContact;
+    private LocalDate registrationDate;
+    private MedicalRecord medicalRecord;
+    private List<Appointment> appointments;
+    private List<Admission> admissions;
 
-    public Patient(String id, String name, String emergencyContact) {
-        super(id, name);
-        this.emergencyContact = text(emergencyContact, "emergencyContact");
+    public MedicalRecord getMedicalRecord(){
+        return medicalRecord;
     }
-
-    public String getEmergencyContact() { return emergencyContact; }
-
+    public void addAppointment(Appointment appointment){
+        this.appointments = (List<Appointment>) appointment;
+    }
+    public void addAdmission(Admission admission){
+        this.admissions = (List<Admission>) admission;
+    }
+    public boolean isAdmitted(){
+        return true;
+    }
+    public List<Appointment> getAppointments(){
+        return appointments;
+    }
+    public List<Admission> getAdmissionHistory(){
+        return admissions;
+    }
+    public void updateEmergencyContact(String contact){
+        this.emergencyContact = contact;
+    }
+    Patient(){}
     @Override
-    public String getRole() { return "Patient"; }
-
-    private final ArrayList<Appointment> appointments = new ArrayList<>();
-
-    public List<Appointment> getAppointments() { return List.copyOf(appointments); }
-
-    public void addAppointment(Appointment appointment) {
-        if (appointment.getPatient() != this || appointments.contains(appointment))
-            throw new IllegalArgumentException("Incorrect or duplicate appointment");
-        appointments.add(appointment);
+    public String getRole(String role) {
+        return "Patient";
     }
-
-    private final LocalDate registrationDate = LocalDate.now();
-    private final MedicalRecord medicalRecord = new MedicalRecord("MR-" + getID(), this);
-    private final ArrayList<Admission> admissions = new ArrayList<>();
-
-    public LocalDate getRegistrationDate() { return registrationDate; }
-    public MedicalRecord getMedicalRecord() { return medicalRecord; }
-    public void updateEmergencyContact(String contact) { emergencyContact = text(contact, "contact"); }
-
-    public void addAdmission(Admission admission) {
-        if (admission.getPatient() != this || !admission.isActive() || isAdmitted())
-            throw new IllegalStateException("Invalid admission");
-        admissions.add(admission);
+    @Override
+    public int getID() {
+        return 1;
     }
-
-    public boolean isAdmitted() { return admissions.stream().anyMatch(Admission::isActive); }
-    public List<Admission> getAdmissionHistory() { return List.copyOf(admissions); }
 }

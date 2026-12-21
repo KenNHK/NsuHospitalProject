@@ -1,40 +1,60 @@
 package login;
 
-import management.Hospital;
 import java.io.*;
-import java.nio.file.*;
-
-public final class FileSave {
-    private final Path file;
-
-    public FileSave(Path file) {
-        this.file = file.toAbsolutePath();
-    }
-
-    public void save(Hospital hospital) throws IOException {
-        if (hospital == null) throw new IllegalArgumentException("Hospital required");
-        Files.createDirectories(file.getParent());
-        Path temp = Files.createTempFile(file.getParent(), "hospital-", ".tmp");
-        try {
-            try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(temp))) {
-                out.writeObject(hospital);
+import people.*;
+public class FileSave {
+    public static void SaveLogin(int id,String pass){
+        int firstnum=id/10000;
+        int y=-1;
+        for(int i=0;i<IDPassswordlist.ID.get(firstnum).size();i++)
+        {
+            if(id==IDPassswordlist.ID.get(firstnum).get(i))
+            {
+                y=i;
+                break;
             }
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temp);
+        }
+        if(y==-1)
+        {
+            y=IDPassswordlist.ID.get(firstnum).size();
+            id=IDPassswordlist.ID.get(firstnum).get(y);
+        }
+        pass=IDPassswordlist.Password.get(firstnum).get(y);
+    }
+    public Person FileLoder(int id ,String pass)throws Error,FileNotFoundException,IOException,ClassNotFoundException{
+        int x=id/10000;
+        switch (x)
+        {
+            case 1 :
+                ClassLoder<Doctor> d=new ClassLoder<>();
+                Doctor doc=d.Objectload(IDPassswordlist.logincheck(id,pass));
+                return doc;
+            case 2:
+                ClassLoder<Nurse> N=new ClassLoder<>();
+                Nurse nurse=N.Objectload(IDPassswordlist.logincheck(id,pass));
+                return nurse;
+            case 5:
+                ClassLoder<Patient> p=new ClassLoder<>();
+                Patient patient=p.Objectload(IDPassswordlist.logincheck(id, pass));
+                return patient;
+            default:
+                return null;
         }
     }
 
-    public Hospital load() throws IOException {
-        try (ObjectInputStream in = new ObjectInputStream(Files.newInputStream(file))) {
-            in.setObjectInputFilter(ObjectInputFilter.Config.createFilter(
-                    "maxdepth=100;maxrefs=100000;maxbytes=20000000;maxarray=100000;"
-                    + "people.*;management.**;storage.*;login.*;java.lang.*;java.util.*;"
-                    + "java.math.*;java.time.*;!*"));
-            if (in.readObject() instanceof Hospital hospital) return hospital;
-            throw new InvalidObjectException("Expected hospital data");
-        } catch (ClassNotFoundException e) {
-            throw new IOException("Incompatible save file", e);
-        }
+    public void set() throws FileNotFoundException,IOException
+    {
+        ObjectOutputStream out =new ObjectOutputStream(new FileOutputStream("idpass.bin"));
+        IDPassswordlist pass =new IDPassswordlist();
+        out.writeObject(pass);
+        out.close();
     }
+    public void load()throws Error,  FileNotFoundException,IOException,ClassNotFoundException
+    {
+        ObjectInputStream in = new ObjectInputStream(new FileInputStream("idpass.bin"));
+        IDPassswordlist pass=(IDPassswordlist) in.readObject();
+        in.close();
+
+    }
+
 }

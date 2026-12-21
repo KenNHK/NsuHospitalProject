@@ -1,51 +1,24 @@
 package management.records;
 
-import java.time.*;
-import java.util.*;
-import static storage.Checks.*;
-import storage.StoreItem;
-import people.*;
-import exceptions.*;
+import interfaces.Record;
 
-public final class MedicalRecord extends StoreItem {
-    private static final long serialVersionUID = 1L;
-    private final Patient patient;
+import java.time.LocalDateTime;
 
-    public MedicalRecord(String id, Patient patient) {
-        super(id);
-        this.patient = Objects.requireNonNull(patient);
-    }
-
-    public Patient getPatient() { return patient; }
-
-    private final ArrayList<String> notes = new ArrayList<>();
-    private final ArrayList<String> allergies = new ArrayList<>();
-    private final ArrayList<String> diagnoses = new ArrayList<>();
-    private final ArrayList<Prescription> prescriptions = new ArrayList<>();
-    private LocalDateTime lastUpdated = getCreatedAt();
-
-    private void append(List<String> entries, String value) {
-        entries.add(text(value, "entry"));
-        lastUpdated = LocalDateTime.now();
-    }
-
-    public void addClinicalNote(String note) { append(notes, note); }
-    public void addDiagnosis(String diagnosis) { append(diagnoses, diagnosis); }
-    public void addAllergy(String allergy) { append(allergies, allergy); }
-    public List<String> getClinicalNotes() { return List.copyOf(notes); }
-    public List<String> getDiagnoses() { return List.copyOf(diagnoses); }
-    public List<String> getAllergies() { return List.copyOf(allergies); }
-    public LocalDateTime getLastUpdated() { return lastUpdated; }
-
-    public void addPrescription(Prescription rx) {
-        if (rx.getPatient() != patient || prescriptions.stream().anyMatch(p -> p.getID().equals(rx.getID())))
-            throw new IllegalArgumentException("Wrong patient or duplicate prescription");
-        prescriptions.add(rx);
-        lastUpdated = LocalDateTime.now();
-    }
-
-    public List<Prescription> getPrescriptions() { return List.copyOf(prescriptions); }
+public class MedicalRecord implements Record {
+    MedicalRecord(){}
 
     @Override
-    public String getSummary() { return getID() + " - " + prescriptions.size() + " prescriptions"; }
+    public int getID() {
+        return 1;
+    }
+
+    @Override
+    public LocalDateTime getCreatedAt() {
+        return null;
+    }
+
+    @Override
+    public String getSummary() {
+        return "Summery";
+    }
 }

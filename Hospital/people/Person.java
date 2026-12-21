@@ -1,37 +1,32 @@
 package people;
 
-import java.io.Serializable;
 import interfaces.ID;
-import static storage.Checks.*;
 
-public abstract class Person implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
-    private final String id;
+public abstract class Person implements ID {
+    private int id;
     private String name;
+    private String phoneNumber;
+    private String address;
+    private String email;
 
-    protected Person(String id, String name) {
-        this.id = text(id, "id");
-        this.name = text(name, "name");
+    public int getId(){
+        return id;
     }
-
-    public String getID() { return id; }
-    public String getName() { return name; }
-
-    private String phoneNumber = "";
-    private String address = "";
-    private String email = "";
-
-    public String getId() { return id; }
-    public String getPhoneNumber() { return phoneNumber; }
-    public String getAddress() { return address; }
-    public String getEmail() { return email; }
-    public void setName(String name) { this.name = text(name, "name"); }
-    public void setPhoneNumber(String phone) { phoneNumber = text(phone, "phone"); }
-    public void setAddress(String address) { this.address = text(address, "address"); }
-    public void setEmail(String email) { this.email = text(email, "email"); }
-
-    public abstract String getRole();
-
-    @Override
-    public String toString() { return getRole() + " " + id + " - " + name; }
+    public String getName(){
+        return  name;
+    }
+    public void setName(String name){
+        this.name = name;
+    }
+    public void setPhoneNumber(String phone){
+        this.phoneNumber = phone;
+    }
+    public void setAddress(String address){
+        this.address = address;
+    }
+    public void setEmail(String email){
+        this.email = email;
+    }
+    Person(){}
+    public abstract String getRole(String role);
 }

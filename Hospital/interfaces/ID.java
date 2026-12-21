@@ -1,5 +1,5 @@
 package interfaces;
 
 public interface ID {
-    String getID();
+    int getID();
 }

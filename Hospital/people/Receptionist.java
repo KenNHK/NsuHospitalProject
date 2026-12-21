@@ -1,20 +1,17 @@
 package people;
-
-import static storage.Checks.*;
-
-public class Receptionist extends Staff {
-    private static final long serialVersionUID = 1L;
-    private String deskNumber;
-
-    public Receptionist(String id, String name, String deskNumber) {
-        super(id, name);
-        this.deskNumber = text(deskNumber, "deskNumber");
+public class Receptionist extends Staff{
+    private int deskNumber;
+    public void setDeskNumber(int deskNumber){
+        this.deskNumber = deskNumber;
     }
-
-    public String getDeskNumber() { return deskNumber; }
+    Receptionist(){}
 
     @Override
-    public String getRole() { return "Receptionist"; }
-
-    public void setDeskNumber(String desk) { deskNumber = text(desk, "desk"); }
+    public String getRole(String role) {
+        return "Receptionist";
+    }
+    @Override
+    public int getID() {
+        return deskNumber;
+    }
 }

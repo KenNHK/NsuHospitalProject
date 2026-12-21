@@ -1,24 +1,20 @@
 package storage;
 
-import java.io.Serializable;
-import java.time.*;
-import static storage.Checks.*;
+import interfaces.Record;
 
-public abstract class StoreItem implements interfaces.Record, Serializable {
-    private static final long serialVersionUID = 1L;
-    private final String id;
+import java.time.LocalDateTime;
 
-    protected StoreItem(String id) {
-        this.id = text(id, "id");
+public class StoreItem implements Record {
+    @Override
+    public int getID() {
+        return 1;
     }
-
-    public String getID() { return id; }
-
-    private final LocalDateTime createdAt = LocalDateTime.now();
-
     @Override
-    public LocalDateTime getCreatedAt() { return createdAt; }
-
+    public LocalDateTime getCreatedAt() {
+        return null;
+    }
     @Override
-    public abstract String getSummary();
+    public String getSummary() {
+        return null;
+    }
 }

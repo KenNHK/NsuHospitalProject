@@ -2,16 +2,15 @@ package people;
 
 import java.io.Serializable;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 
 public abstract class Person implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private String name;
 
     protected Person(String id, String name) {
-        this.id = text(id, "id");
-        this.name = text(name, "name");
+        this.id = Checks.text(id, "id");
+        this.name = Checks.text(name, "name");
     }
 
     public String getID() { return id; }
@@ -25,9 +24,9 @@ public abstract class Person implements ID, Serializable {
     public String getPhoneNumber() { return phoneNumber; }
     public String getAddress() { return address; }
     public String getEmail() { return email; }
-    public void setName(String name) { this.name = text(name, "name"); }
+    public void setName(String name) { this.name = Checks.text(name, "name"); }
     public void setPhoneNumber(String phone) { phoneNumber = checkedPhone(phone); }
-    public void setAddress(String address) { this.address = text(address, "address"); }
+    public void setAddress(String address) { this.address = Checks.text(address, "address"); }
     public void setEmail(String email) { this.email = checkedEmail(email); }
 
     public abstract String getRole();
@@ -36,7 +35,7 @@ public abstract class Person implements ID, Serializable {
     public String toString() { return getRole() + " " + id + " - " + name; }
 
     public static String checkedPhone(String value) {
-        String phone = text(value, "Phone");
+        String phone = Checks.text(value, "Phone");
         int digits = 0;
         String result = "";
         for (int i = 0; i < phone.length(); i++) {
@@ -54,7 +53,7 @@ public abstract class Person implements ID, Serializable {
     }
 
     public static String checkedEmail(String value) {
-        String email = text(value, "Email");
+        String email = Checks.text(value, "Email");
         int at = -1;
         int lastDot = -1;
         String message = "Use an email like name@example.com";

@@ -2,20 +2,19 @@ package people;
 
 import java.time.*;
 import java.util.*;
-import static storage.Checks.*;
+import storage.Checks;
 import management.Admission;
 import management.records.Appointment;
 import management.records.MedicalRecord;
 
 public final class Patient extends Person {
-    private static final long serialVersionUID = 1L;
     private String emergencyContact;
     private LocalDate dateOfBirth;
     private String bloodGroup = "Unknown";
 
     public Patient(String id, String name, String emergencyContact) {
         super(id, name);
-        this.emergencyContact = text(emergencyContact, "emergencyContact");
+        this.emergencyContact = Checks.text(emergencyContact, "emergencyContact");
     }
 
     public LocalDate getDateOfBirth() { return dateOfBirth; }
@@ -58,7 +57,7 @@ public final class Patient extends Person {
 
     public LocalDate getRegistrationDate() { return registrationDate; }
     public MedicalRecord getMedicalRecord() { return medicalRecord; }
-    public void updateEmergencyContact(String contact) { emergencyContact = text(contact, "contact"); }
+    public void updateEmergencyContact(String contact) { emergencyContact = Checks.text(contact, "contact"); }
 
     public void addAdmission(Admission admission) {
         if (admission.getPatient() != this || !admission.isActive() || isAdmitted())
@@ -66,6 +65,11 @@ public final class Patient extends Person {
         admissions.add(admission);
     }
 
-    public boolean isAdmitted() { return admissions.stream().anyMatch(Admission::isActive); }
+    public boolean isAdmitted() {
+        for (Admission stay : admissions) {
+            if (stay.isActive()) return true;
+        }
+        return false;
+    }
     public List<Admission> getAdmissionHistory() { return List.copyOf(admissions); }
 }

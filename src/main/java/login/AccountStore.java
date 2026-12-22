@@ -3,62 +3,48 @@ package login;
 import exceptions.LoginException;
 import interfaces.Password;
 import java.io.Serializable;
-import java.security.*;
-import java.util.*;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 public final class AccountStore implements Password, Serializable {
-    private static final long serialVersionUID = 1L;
-    private record Entry(byte[] salt, byte[] hash) implements Serializable {}
-    private final HashMap<String, Entry> entries = new HashMap<>();
+    private final ArrayList<String> ids = new ArrayList<>();
+    private final ArrayList<char[]> passwords = new ArrayList<>();
 
-    private static byte[] derive(char[] password, byte[] salt) {
-        PBEKeySpec spec = new PBEKeySpec(password, salt, 600_000, 256);
-        try {
-            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Password hashing unavailable", e);
-        } finally {
-            spec.clearPassword();
-        }
-    }
-
-    private static Entry create(char[] password) throws LoginException {
+    private char[] copyPassword(char[] password) throws LoginException {
         if (password == null || password.length < 8)
             throw new LoginException("Use at least eight characters");
-        byte[] salt = new byte[16];
-        new SecureRandom().nextBytes(salt);
-        return new Entry(salt, derive(password, salt));
+        return Arrays.copyOf(password, password.length);
     }
 
     @Override
     public void setPassword(String id, char[] password) throws LoginException {
-        if (entries.containsKey(id)) throw new LoginException("Account already exists");
-        entries.put(id, create(password));
+        if (ids.contains(id)) throw new LoginException("Account already exists");
+        char[] copy = copyPassword(password);
+        ids.add(id);
+        passwords.add(copy);
     }
 
     public void verify(String id, char[] password) throws LoginException {
-        Entry entry = entries.get(id);
-        if (entry == null || password == null ||
-                !MessageDigest.isEqual(entry.hash(), derive(password, entry.salt())))
+        int index = ids.indexOf(id);
+        if (index == -1 || !Arrays.equals(passwords.get(index), password))
             throw new LoginException("Invalid ID or password");
     }
 
     public void replacePassword(String id, char[] replacement) throws LoginException {
-        if (!entries.containsKey(id)) throw new LoginException("Account not found");
-        entries.put(id, create(replacement));
+        int index = ids.indexOf(id);
+        if (index == -1) throw new LoginException("Account not found");
+        passwords.set(index, copyPassword(replacement));
     }
 
     @Override
     public void resetPassword(String id, char[] current, char[] replacement) throws LoginException {
         verify(id, current);
-        entries.put(id, create(replacement));
+        replacePassword(id, replacement);
     }
 
     public void activate(String request, String id) throws LoginException {
-        if (!entries.containsKey(request) || entries.containsKey(id))
-            throw new LoginException("Account cannot be activated");
-        entries.put(id, entries.remove(request));
+        int index = ids.indexOf(request);
+        if (index == -1 || ids.contains(id)) throw new LoginException("Account cannot be activated");
+        ids.set(index, id);
     }
 }

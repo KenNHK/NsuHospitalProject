@@ -2,14 +2,12 @@ package storage;
 
 import java.io.Serializable;
 import java.time.*;
-import static storage.Checks.*;
+import storage.Checks;
 
 public abstract class StoreItem implements interfaces.Record, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
-
     protected StoreItem(String id) {
-        this.id = text(id, "id");
+        this.id = Checks.text(id, "id");
     }
 
     public String getID() { return id; }

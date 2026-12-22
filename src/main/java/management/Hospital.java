@@ -3,26 +3,26 @@ package management;
 import java.io.Serializable;
 import java.util.*;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 import people.*;
 import exceptions.*;
 import login.AccountStore;
 import login.AccountRequest;
 import services.AuthService;
 import management.billings.Bill;
+import management.records.Appointment;
 
 public class Hospital implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private String name;
 
     public Hospital(String id) {
-        this.id = text(id, "id");
+        this.id = Checks.text(id, "id");
     }
 
     public Hospital(String id, String name) {
         this(id);
-        this.name = text(name, "name");
+        this.name = Checks.text(name, "name");
     }
 
     public String getID() { return id; }
@@ -34,25 +34,32 @@ public class Hospital implements ID, Serializable {
         auth.requireHospital(this);
         auth.requireAdministrator();
         if (!needsHospital()) throw new IllegalStateException("A hospital already exists");
-        name = text(hospitalName, "Hospital name");
+        name = Checks.text(hospitalName, "Hospital name");
     }
 
-    private final LinkedHashMap<String, Person> people = new LinkedHashMap<>();
-    private final LinkedHashMap<String, Department> departments = new LinkedHashMap<>();
-    private final LinkedHashMap<String, Bill> bills = new LinkedHashMap<>();
+    private final ArrayList<Person> people = new ArrayList<>();
+    private final ArrayList<Department> departments = new ArrayList<>();
+    private final ArrayList<Bill> bills = new ArrayList<>();
     private final AccountStore accounts = new AccountStore();
 
-    public String nextID(Class<? extends Person> role) {
+    private int recordNumber;
+
+    public String nextRecordID(String prefix) {
+        recordNumber++;
+        return prefix + "-" + recordNumber;
+    }
+
+    public String nextID(String role) {
         int prefix;
-        if (role == Doctor.class) prefix = 1;
-        else if (role == Nurse.class) prefix = 2;
-        else if (role == Receptionist.class) prefix = 3;
-        else if (role == Administrator.class) prefix = 4;
-        else if (role == Patient.class) prefix = 5;
+        if (role.equals("Doctor")) prefix = 1;
+        else if (role.equals("Nurse")) prefix = 2;
+        else if (role.equals("Receptionist")) prefix = 3;
+        else if (role.equals("Administrator")) prefix = 4;
+        else if (role.equals("Patient")) prefix = 5;
         else throw new IllegalArgumentException("Unknown role");
         for (int i = 1; i < 10000; i++) {
             String candidate = String.valueOf(prefix * 10000 + i);
-            if (!people.containsKey(candidate)) return candidate;
+            if (findPerson(candidate) == null) return candidate;
         }
         throw new IllegalStateException("ID range exhausted");
     }
@@ -72,7 +79,7 @@ public class Hospital implements ID, Serializable {
             if (candidate.getDateOfBirth() == null || candidate.getPhoneNumber().isEmpty()
                     || candidate.getAddress().isEmpty() || candidate.getEmail().isEmpty())
                 throw new IllegalArgumentException("Complete the patient details");
-            if (!candidate.getID().equals(nextID(Patient.class))) throw new IllegalArgumentException("Invalid patient ID");
+            if (!candidate.getID().equals(nextID("Patient"))) throw new IllegalArgumentException("Invalid patient ID");
             for (Patient p : getPatients()) {
                 boolean sameName = p.getName().equalsIgnoreCase(candidate.getName());
                 boolean samePhone = p.getPhoneNumber().equals(candidate.getPhoneNumber());
@@ -86,9 +93,9 @@ public class Hospital implements ID, Serializable {
             if (!(person instanceof Doctor || person instanceof Nurse || person instanceof Receptionist))
                 throw new IllegalArgumentException("Additional administrators require an approved request");
             String expected;
-            if (person instanceof Doctor) expected = nextID(Doctor.class);
-            else if (person instanceof Nurse) expected = nextID(Nurse.class);
-            else expected = nextID(Receptionist.class);
+            if (person instanceof Doctor) expected = nextID("Doctor");
+            else if (person instanceof Nurse) expected = nextID("Nurse");
+            else expected = nextID("Receptionist");
             if (!expected.equals(person.getID())) throw new IllegalArgumentException("Invalid staff ID");
             for (Staff staff : getStaffMembers()) {
                 if (person.getName().equalsIgnoreCase(staff.getName())
@@ -102,13 +109,13 @@ public class Hospital implements ID, Serializable {
 
     private void store(Person person, char[] password) throws HospitalException {
         String key = person.getID();
-        if (people.containsKey(key)) throw new DuplicateIdException("ID already registered");
+        if (findPerson(key) != null) throw new DuplicateIdException("ID already registered");
         accounts.setPassword(key, password);
-        people.put(key, person);
+        people.add(person);
     }
 
     public Person login(String id, char[] password) throws LoginException {
-        Person person = people.get(id);
+        Person person = findPerson(id);
         if (person == null) throw new LoginException("Invalid ID or password");
         accounts.verify(id, password);
         if (person instanceof Staff staff && !staff.isActive())
@@ -117,7 +124,7 @@ public class Hospital implements ID, Serializable {
     }
 
     public void resetPassword(String id, char[] current, char[] replacement) throws LoginException {
-        if (!people.containsKey(id)) throw new LoginException("Invalid ID or password");
+        if (findPerson(id) == null) throw new LoginException("Invalid ID or password");
         accounts.resetPassword(id, current, replacement);
     }
 
@@ -126,53 +133,87 @@ public class Hospital implements ID, Serializable {
         auth.requireAdministrator();
         accounts.verify(auth.user().getID(), proof);
         if (auth.user().getID().equals(id)) throw new LoginException("Use Change password for your own account");
-        if (!people.containsKey(id)) throw new LoginException("Account not found");
+        if (findPerson(id) == null) throw new LoginException("Account not found");
         accounts.replacePassword(id, replacement);
     }
 
     public Department findDepartment(String id) {
-        return departments.get(id);
+        for (Department department : departments) {
+            if (department.getID().equals(id)) return department;
+        }
+        return null;
+    }
+
+    public Person findPerson(String id) {
+        for (Person person : people) {
+            if (person.getID().equals(id)) return person;
+        }
+        return null;
     }
 
     public List<Doctor> getDoctors() {
-        return people.values().stream().filter(Doctor.class::isInstance)
-                .map(Doctor.class::cast).toList();
+        ArrayList<Doctor> result = new ArrayList<>();
+        for (Person person : people) {
+            if (person instanceof Doctor match) result.add(match);
+        }
+        return result;
     }
 
     public List<Nurse> getNurses() {
-        return people.values().stream().filter(Nurse.class::isInstance)
-                .map(Nurse.class::cast).toList();
+        ArrayList<Nurse> result = new ArrayList<>();
+        for (Person person : people) {
+            if (person instanceof Nurse match) result.add(match);
+        }
+        return result;
     }
 
-    public Person findPerson(String id) { return people.get(id); }
     public List<Patient> getPatients() {
-        return people.values().stream().filter(Patient.class::isInstance).map(Patient.class::cast).toList();
+        ArrayList<Patient> result = new ArrayList<>();
+        for (Person person : people) {
+            if (person instanceof Patient match) result.add(match);
+        }
+        return result;
     }
 
     public List<Staff> getStaffMembers() {
-        return people.values().stream().filter(Staff.class::isInstance).map(Staff.class::cast).toList();
+        ArrayList<Staff> result = new ArrayList<>();
+        for (Person person : people) {
+            if (person instanceof Staff match) result.add(match);
+        }
+        return result;
     }
 
     public List<Staff> getStaffIn(Department department) {
-        return getStaffMembers().stream().filter(s -> s.getDepartment() == department).toList();
+        ArrayList<Staff> result = new ArrayList<>();
+        for (Staff member : getStaffMembers()) {
+            if (member.getDepartment() == department) result.add(member);
+        }
+        return result;
     }
 
     public void addDepartment(Department department) throws DuplicateIdException {
-        if (departments.putIfAbsent(department.getID(), department) != null)
+        if (findDepartment(department.getID()) != null)
             throw new DuplicateIdException("Duplicate department");
+        departments.add(department);
     }
 
-    public List<Department> getDepartments() { return List.copyOf(departments.values()); }
+    public List<Department> getDepartments() { return List.copyOf(departments); }
 
     public void addBill(Bill bill) throws DuplicateIdException {
-        if (people.get(bill.getPatient().getID()) != bill.getPatient())
+        if (findPerson(bill.getPatient().getID()) != bill.getPatient())
             throw new IllegalArgumentException("Register patient first");
-        if (bills.putIfAbsent(bill.getID(), bill) != null)
+        if (findBill(bill.getID()) != null)
             throw new DuplicateIdException("Duplicate bill");
+        bills.add(bill);
     }
 
-    public Bill findBill(String id) { return bills.get(id); }
-    public List<Bill> getBills() { return List.copyOf(bills.values()); }
+    public Bill findBill(String id) {
+        for (Bill bill : bills) {
+            if (bill.getID().equals(id)) return bill;
+        }
+        return null;
+    }
+    public List<Bill> getBills() { return List.copyOf(bills); }
 
     private ArrayList<String[]> requests = new ArrayList<>();
 
@@ -237,14 +278,14 @@ public class Hospital implements ID, Serializable {
             checkStaffIdentity(staff.getEmail(), staff.getPhoneNumber(), request.getRegistration());
             assigned = staff.getID();
             String expected;
-            if (staff instanceof Doctor) expected = nextID(Doctor.class);
-            else if (staff instanceof Receptionist) expected = nextID(Receptionist.class);
-            else if (staff instanceof Nurse) expected = nextID(Nurse.class);
-            else expected = nextID(Administrator.class);
-            if (people.containsKey(assigned) || !assigned.equals(expected))
+            if (staff instanceof Doctor) expected = nextID("Doctor");
+            else if (staff instanceof Receptionist) expected = nextID("Receptionist");
+            else if (staff instanceof Nurse) expected = nextID("Nurse");
+            else expected = nextID("Administrator");
+            if (findPerson(assigned) != null || !assigned.equals(expected))
                 throw new IllegalArgumentException("Invalid account ID");
             accounts.activate(id, assigned);
-            people.put(assigned, staff);
+            people.add(staff);
         }
         for (int i = 0; i < requests.size(); i++) {
             if (requests.get(i)[0].equals(id)) {
@@ -271,7 +312,7 @@ public class Hospital implements ID, Serializable {
 
     public String recoverID(String email, char[] password) throws LoginException {
         Person match = null;
-        for (Person person : people.values()) {
+        for (Person person : people) {
             if (!person.getEmail().isEmpty() && person.getEmail().equalsIgnoreCase(email)) {
                 if (match != null) throw new LoginException("Cannot verify. Ask an administrator for help.");
                 match = person;
@@ -284,5 +325,17 @@ public class Hospital implements ID, Serializable {
             throw new LoginException("Cannot verify. Ask an administrator for help.");
         }
         return match.getID();
+    }
+
+    private void readObject(java.io.ObjectInputStream input) throws java.io.IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        for (Patient patient : getPatients()) {
+            for (Appointment visit : patient.getAppointments()) {
+                visit.getDoctor().addAppointment(visit);
+            }
+            for (Admission stay : patient.getAdmissionHistory()) {
+                if (stay.isActive()) stay.getRoom().occupy(stay);
+            }
+        }
     }
 }

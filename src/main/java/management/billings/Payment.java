@@ -5,21 +5,20 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 
 public class Payment implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private final String billId;
     private final BigDecimal amount;
     private final Method method;
 
     public Payment(String id, String billId, BigDecimal amount, Method method) {
-        this.id = text(id, "id");
-        this.billId = text(billId, "billId");
-        this.amount = money(amount);
+        this.id = Checks.text(id, "id");
+        this.billId = Checks.text(billId, "billId");
+        this.amount = Checks.money(amount);
         if (amount.signum() == 0) throw new IllegalArgumentException("Zero payment");
-        this.method = Objects.requireNonNull(method);
+        this.method = Checks.required(method);
     }
 
     public String getID() { return id; }

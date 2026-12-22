@@ -3,13 +3,12 @@ package management.records;
 import java.time.*;
 import java.math.BigDecimal;
 import java.util.*;
-import static storage.Checks.*;
+import storage.Checks;
 import storage.StoreItem;
 import people.*;
 import exceptions.*;
 
 public final class Appointment extends StoreItem {
-    private static final long serialVersionUID = 1L;
     private final Patient patient;
     private final Doctor doctor;
     private LocalDateTime start;
@@ -19,16 +18,13 @@ public final class Appointment extends StoreItem {
 
     public Appointment(String id, Patient patient, Doctor doctor, LocalDateTime start, int durationMinutes, String reason) throws AppointmentConflictException {
         super(id);
-        this.patient = Objects.requireNonNull(patient);
-        this.doctor = Objects.requireNonNull(doctor);
-        this.start = Objects.requireNonNull(start);
-        this.durationMinutes = positive(durationMinutes);
-        this.reason = text(reason, "reason");
+        this.patient = Checks.required(patient);
+        this.doctor = Checks.required(doctor);
+        this.start = Checks.required(start);
+        this.durationMinutes = Checks.positive(durationMinutes);
+        this.reason = Checks.text(reason, "reason");
         consultationRate = doctor.getConsultationFee();
         validateSlot(start);
-        if (doctor.getAppointments().stream().anyMatch(a -> a.getID().equals(id.strip()))
-                || patient.getAppointments().stream().anyMatch(a -> a.getID().equals(id.strip())))
-            throw new AppointmentConflictException("Duplicate appointment ID");
         doctor.addAppointment(this);
         patient.addAppointment(this);
     }
@@ -55,12 +51,20 @@ public final class Appointment extends StoreItem {
         if (!time.isAfter(LocalDateTime.now()) || !doctor.isActive())
             throw new AppointmentConflictException("Choose a future time and an active doctor");
         LocalDateTime end = time.plusMinutes(durationMinutes);
-        for (Appointment other : doctor.getAppointments())
-            if (other != this && other.overlaps(time, end))
+        for (Appointment other : doctor.getAppointments()) {
+            if (other == this) continue;
+            if (other.getID().equals(getID()))
+                throw new AppointmentConflictException("Duplicate appointment ID");
+            if (other.overlaps(time, end))
                 throw new AppointmentConflictException("Doctor already booked");
-        for (Appointment other : patient.getAppointments())
-            if (other != this && other.overlaps(time, end))
+        }
+        for (Appointment other : patient.getAppointments()) {
+            if (other == this) continue;
+            if (other.getID().equals(getID()))
+                throw new AppointmentConflictException("Duplicate appointment ID");
+            if (other.overlaps(time, end))
                 throw new AppointmentConflictException("Patient already booked");
+        }
     }
 
     private void requireScheduled() {

@@ -1,7 +1,7 @@
 package login;
 
 import people.Person;
-import static storage.Checks.text;
+import storage.Checks;
 
 public final class AccountRequest {
     private final String requestID;
@@ -22,18 +22,18 @@ public final class AccountRequest {
     }
 
     public AccountRequest(String[] row) {
-        requestID = text(row[0], "Request ID");
-        role = text(row[1], "Role");
+        requestID = Checks.text(row[0], "Request ID");
+        role = Checks.text(row[1], "Role");
         if (!role.equals("Doctor") && !role.equals("Nurse") && !role.equals("Receptionist")
                 && !role.equals("Administrator")) throw new IllegalArgumentException("Invalid staff role");
-        name = text(row[2], "Name");
+        name = Checks.text(row[2], "Name");
         phone = Person.checkedPhone(row[3]);
         email = Person.checkedEmail(row[4]);
-        address = text(row[5], "Address");
-        if (role.equals("Doctor")) specialty = text(row[6], "Specialization");
-        else if (role.equals("Nurse")) specialty = text(row[6], "Qualification");
+        address = Checks.text(row[5], "Address");
+        if (role.equals("Doctor")) specialty = Checks.text(row[6], "Specialization");
+        else if (role.equals("Nurse")) specialty = Checks.text(row[6], "Qualification");
         else specialty = "";
-        registration = role.equals("Nurse") ? text(row[7], "Registration number") : "";
+        registration = role.equals("Nurse") ? Checks.text(row[7], "Registration number") : "";
         status = row[8];
         reviewedBy = row[9];
         accountID = row[10];

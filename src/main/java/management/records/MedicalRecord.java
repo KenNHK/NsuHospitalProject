@@ -2,18 +2,17 @@ package management.records;
 
 import java.time.*;
 import java.util.*;
-import static storage.Checks.*;
+import storage.Checks;
 import storage.StoreItem;
 import people.*;
 import exceptions.*;
 
 public final class MedicalRecord extends StoreItem {
-    private static final long serialVersionUID = 1L;
     private final Patient patient;
 
     public MedicalRecord(String id, Patient patient) {
         super(id);
-        this.patient = Objects.requireNonNull(patient);
+        this.patient = Checks.required(patient);
     }
 
     public Patient getPatient() { return patient; }
@@ -25,7 +24,7 @@ public final class MedicalRecord extends StoreItem {
     private LocalDateTime lastUpdated = getCreatedAt();
 
     private void append(List<String> entries, String value) {
-        entries.add(text(value, "entry"));
+        entries.add(Checks.text(value, "entry"));
         lastUpdated = LocalDateTime.now();
     }
 
@@ -38,8 +37,10 @@ public final class MedicalRecord extends StoreItem {
     public LocalDateTime getLastUpdated() { return lastUpdated; }
 
     public void addPrescription(Prescription rx) {
-        if (rx.getPatient() != patient || prescriptions.stream().anyMatch(p -> p.getID().equals(rx.getID())))
-            throw new IllegalArgumentException("Wrong patient or duplicate prescription");
+        if (rx.getPatient() != patient) throw new IllegalArgumentException("Wrong patient");
+        for (Prescription other : prescriptions) {
+            if (other.getID().equals(rx.getID())) throw new IllegalArgumentException("Duplicate prescription");
+        }
         prescriptions.add(rx);
         lastUpdated = LocalDateTime.now();
     }

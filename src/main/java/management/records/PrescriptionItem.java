@@ -2,10 +2,9 @@ package management.records;
 
 import java.io.Serializable;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 
 public class PrescriptionItem implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private final String medicineName;
     private final String dosage;
@@ -14,12 +13,12 @@ public class PrescriptionItem implements ID, Serializable {
     private final String instructions;
 
     public PrescriptionItem(String id, String medicineName, String dosage, String frequency, int durationDays, String instructions) {
-        this.id = text(id, "id");
-        this.medicineName = text(medicineName, "medicineName");
-        this.dosage = text(dosage, "dosage");
-        this.frequency = text(frequency, "frequency");
-        this.durationDays = positive(durationDays);
-        this.instructions = text(instructions, "instructions");
+        this.id = Checks.text(id, "id");
+        this.medicineName = Checks.text(medicineName, "medicineName");
+        this.dosage = Checks.text(dosage, "dosage");
+        this.frequency = Checks.text(frequency, "frequency");
+        this.durationDays = Checks.positive(durationDays);
+        this.instructions = Checks.text(instructions, "instructions");
     }
 
     public String getID() { return id; }

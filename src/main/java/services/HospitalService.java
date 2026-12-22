@@ -1,6 +1,7 @@
 package services;
 
 import management.*;
+import storage.Checks;
 import management.billings.Bill;
 import management.billings.Payment;
 import management.records.MedicalRecord;
@@ -21,7 +22,7 @@ public final class HospitalService {
     public HospitalService(Hospital hospital, AuthService auth) {
         auth.requireHospital(hospital);
         this.auth = auth;
-        this.hospital = Objects.requireNonNull(hospital);
+        this.hospital = Checks.required(hospital);
     }
 
     private void requireRegistered(Person person) {
@@ -34,7 +35,7 @@ public final class HospitalService {
         auth.requireDeskOrOwner(patient);
         requireRegistered(patient);
         requireRegistered(doctor);
-        Appointment visit = new Appointment(UUID.randomUUID().toString(), patient, doctor, start, minutes, reason);
+        Appointment visit = new Appointment(hospital.nextRecordID("APT"), patient, doctor, start, minutes, reason);
         waiting.remove(patient.getID());
         return visit;
     }
@@ -43,9 +44,16 @@ public final class HospitalService {
         auth.requireDesk();
         requireRegistered(patient);
         requireRegistered(doctor);
-        if (hospital.getDepartments().stream().noneMatch(d -> d.findRoom(room.getID()) == room))
+        boolean found = false;
+        for (Department department : hospital.getDepartments()) {
+            if (department.findRoom(room.getID()) == room) {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
             throw new IllegalArgumentException("Room does not belong to this hospital");
-        return new Admission(UUID.randomUUID().toString(), patient, doctor, room, LocalDateTime.now());
+        return new Admission(hospital.nextRecordID("ADM"), patient, doctor, room, LocalDateTime.now());
     }
 
     public Bill dischargeAndBill(Admission stay, BigDecimal extras) throws DuplicateIdException {
@@ -79,8 +87,13 @@ public final class HospitalService {
 
     public List<Admission> activeAdmissions() {
         auth.requireDesk();
-        return hospital.getPatients().stream().flatMap(p -> p.getAdmissionHistory().stream())
-                .filter(Admission::isActive).toList();
+        ArrayList<Admission> result = new ArrayList<>();
+        for (Patient patient : hospital.getPatients()) {
+            for (Admission stay : patient.getAdmissionHistory()) {
+                if (stay.isActive()) result.add(stay);
+            }
+        }
+        return result;
     }
 
     public void changeStaffStatus(Staff staff, EmploymentStatus status) {
@@ -89,10 +102,16 @@ public final class HospitalService {
         if (status != EmploymentStatus.ACTIVE) {
             if (staff == auth.user() || staff.getID().equals("40001"))
                 throw new IllegalArgumentException("Your account and the founding administrator must stay active");
-            if (staff instanceof Doctor doctor &&
-                    (doctor.getAppointments().stream().anyMatch(a -> a.getStatus() == Appointment.Status.SCHEDULED)
-                    || activeAdmissions().stream().anyMatch(a -> a.getDoctor() == doctor)))
-                throw new IllegalStateException("Close or cancel open visits and discharge assigned patients first");
+            if (staff instanceof Doctor doctor) {
+                for (Appointment visit : doctor.getAppointments()) {
+                    if (visit.getStatus() == Appointment.Status.SCHEDULED)
+                        throw new IllegalStateException("Close or cancel open visits first");
+                }
+                for (Admission stay : activeAdmissions()) {
+                    if (stay.getDoctor() == doctor)
+                        throw new IllegalStateException("Discharge assigned patients first");
+                }
+            }
             if (staff instanceof Nurse nurse && nurse.getPatientCount() > 0)
                 throw new IllegalStateException("Remove patient assignments first");
         }

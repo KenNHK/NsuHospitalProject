@@ -1,7 +1,6 @@
 package storage;
 
 import java.math.BigDecimal;
-import java.util.Objects;
 
 public final class Checks {
     private Checks() {}
@@ -13,7 +12,7 @@ public final class Checks {
     }
 
     public static BigDecimal money(BigDecimal value) {
-        if (Objects.requireNonNull(value).signum() < 0)
+        if (required(value).signum() < 0)
             throw new IllegalArgumentException("Negative amount");
         try {
             return value.setScale(2);
@@ -44,5 +43,10 @@ public final class Checks {
 
     public static BigDecimal parseMoney(String value) {
         return money(new BigDecimal(amountText(value)));
+    }
+
+    public static <T> T required(T value) {
+        if (value == null) throw new IllegalArgumentException("Missing required value");
+        return value;
     }
 }

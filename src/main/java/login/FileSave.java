@@ -2,60 +2,65 @@ package login;
 
 import management.Hospital;
 import java.io.*;
-import java.nio.file.*;
+import people.Doctor;
 
 public final class FileSave {
-    private final Path file;
+    private final File file;
+    private final File backup;
 
-    public FileSave(Path file) {
-        this.file = file.toAbsolutePath();
+    public FileSave(File file) {
+        this.file = file.getAbsoluteFile();
+        backup = new File(this.file.getParentFile(), file.getName() + ".bak");
     }
 
     public void save(Hospital hospital) throws IOException {
         if (hospital == null) throw new IllegalArgumentException("Hospital required");
-        Files.createDirectories(file.getParent());
-        Path temp = Files.createTempFile(file.getParent(), "hospital-", ".tmp");
+        File folder = file.getParentFile();
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create demo folder");
+        File draft = new File(folder, file.getName() + ".new");
         try {
-            try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(temp))) {
+            try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(draft))) {
                 out.writeObject(hospital);
             }
-            try {
-                new FileSave(temp).load();
-            } catch (IOException e) {
-                throw new IOException("The new save could not be reopened. The last saved data was kept. This change was not saved.", e);
+            Hospital restored = readHospital(draft);
+            for (Doctor doctor : hospital.getDoctors()) {
+                Doctor copy = (Doctor) restored.findPerson(doctor.getID());
+                if (doctor.getAppointments().size() != copy.getAppointments().size())
+                    throw new IOException("Incomplete appointment data. The previous save was kept.");
             }
-            File marker = new File(file.toFile().getParentFile(), file.getFileName() + ".initialized");
-            boolean newMarker = marker.createNewFile();
-            try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                if (newMarker) marker.delete();
-                throw e;
+            if (file.exists()) {
+                if (backup.exists() && !backup.delete()) throw new IOException("Cannot update backup");
+                if (!file.renameTo(backup)) throw new IOException("Cannot back up the previous save");
             }
+            if (!draft.renameTo(file)) {
+                if (backup.exists() && !backup.renameTo(file))
+                    throw new IOException("Save failed. Restore the .bak file before restarting.");
+                throw new IOException("Could not save changes");
+            }
+            new File(folder, file.getName() + ".initialized").createNewFile();
         } finally {
-            Files.deleteIfExists(temp);
+            if (draft.exists()) draft.delete();
+        }
+    }
+
+    private Hospital readHospital(File source) throws IOException {
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(source))) {
+            Object saved = in.readObject();
+            if (saved instanceof Hospital hospital) return hospital;
+            throw new IOException("Expected hospital data");
+        } catch (ClassNotFoundException e) {
+            throw new IOException("Incompatible hospital data");
         }
     }
 
     public Hospital load() throws IOException {
-        File marker = new File(file.toFile().getParentFile(), file.getFileName() + ".initialized");
-        if (marker.exists() && !file.toFile().exists())
-            throw new IOException("Hospital data is missing. Restore the saved file before opening this hospital.");
-        try (ObjectInputStream in = new ObjectInputStream(Files.newInputStream(file))) {
-            in.setObjectInputFilter(ObjectInputFilter.Config.createFilter(
-                    "maxdepth=100;maxrefs=100000;maxbytes=20000000;maxarray=100000;"
-                    + "people.*;management.**;storage.*;login.*;java.lang.*;java.util.*;"
-                    + "java.math.*;java.time.*;!*"));
-            if (in.readObject() instanceof Hospital hospital) return hospital;
-            throw new InvalidObjectException("Expected hospital data");
-        } catch (ClassNotFoundException e) {
-            throw new IOException("Incompatible save file", e);
-        }
+        if (!file.isFile()) throw new IOException("Hospital data is missing. Restore the saved file.");
+        return readHospital(file);
     }
 
     public String writeReport(String content, boolean receipt) throws IOException {
         String prefix = receipt ? "receipt-" : "summary-";
-        File folder = file.toFile().getParentFile();
+        File folder = file.getParentFile();
         int number = 1;
         File report = new File(folder, prefix + number + ".txt");
         while (!report.createNewFile()) {
@@ -72,14 +77,8 @@ public final class FileSave {
     }
 
     public boolean isFirstSetup() {
-        File data = file.toFile();
-        String[] names = data.getParentFile().list();
-        if (names == null) return false;
-        for (String name : names) {
-            if (name.equalsIgnoreCase(data.getName()) || name.equalsIgnoreCase(data.getName() + ".initialized"))
-                return false;
-        }
-        return true;
+        File marker = new File(file.getParentFile(), file.getName() + ".initialized");
+        return !file.exists() && !marker.exists() && !backup.exists();
     }
 
     public void saveFirst(Hospital hospital) throws IOException {

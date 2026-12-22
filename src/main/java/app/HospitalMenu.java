@@ -14,7 +14,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
-import java.util.function.Function;
 
 final class HospitalMenu {
     private final Hospital hospital;
@@ -79,37 +78,29 @@ final class HospitalMenu {
         while (true) {
             System.out.println("\n" + person.getRole() + " menu");
             if (person instanceof Administrator) {
-                System.out.println("""
-                        1. Hospital administration
-                        2. Reception and billing
-                        """);
+                System.out.println("1. Hospital administration");
+                System.out.println("2. Reception and billing");
             } else if (person instanceof Receptionist) {
                 System.out.println("1. Reception and billing");
             } else if (person instanceof Doctor) {
-                System.out.println("""
-                        1. My appointments
-                        2. Complete appointment
-                        3. My patients and medical records
-                        4. Record diagnosis, allergy or note
-                        5. Record prescription
-                        """);
+                System.out.println("1. My appointments");
+                System.out.println("2. Complete appointment");
+                System.out.println("3. My patients and medical records");
+                System.out.println("4. Record diagnosis, allergy or note");
+                System.out.println("5. Record prescription");
             } else if (person instanceof Nurse) {
-                System.out.println("""
-                        1. Assigned patients
-                        2. View assigned patient's record
-                        3. Add nursing note
-                        """);
+                System.out.println("1. Assigned patients");
+                System.out.println("2. View assigned patient's record");
+                System.out.println("3. Add nursing note");
             } else if (person instanceof Patient) {
-                System.out.println("""
-                        1. Browse doctors
-                        2. Book appointment
-                        3. My appointments
-                        4. Reschedule appointment
-                        5. Cancel appointment
-                        6. My admissions
-                        7. My medical record
-                        8. My bills and payments
-                        """);
+                System.out.println("1. Browse doctors");
+                System.out.println("2. Book appointment");
+                System.out.println("3. My appointments");
+                System.out.println("4. Reschedule appointment");
+                System.out.println("5. Cancel appointment");
+                System.out.println("6. My admissions");
+                System.out.println("7. My medical record");
+                System.out.println("8. My bills and payments");
             }
             System.out.println("90. My profile\n91. Update contact details\n92. Change password\n0. Logout");
 
@@ -139,25 +130,23 @@ final class HospitalMenu {
 
     private void adminMenu(Person person) throws IOException {
         while (true) {
-            System.out.println("""
-                    \nHospital administration
-                    1. Add department
-                    2. Add room
-                    3. Register staff
-                    4. View staff
-                    5. Update staff department, shift or salary
-                    6. Change employment status
-                    7. Assign department head
-                    8. View departments and rooms
-                    9. Update room charge or maintenance status
-                    10. Change doctor's consultation fee
-                    11. Reset a user's forgotten password
-                    12. Hospital report
-                    13. Change my administrator name
-                    14. Export summary to text
-                    15. Review account requests
-                    0. Back
-                    """);
+                System.out.println("\nHospital administration");
+                System.out.println("1. Add department");
+                System.out.println("2. Add room");
+                System.out.println("3. Register staff");
+                System.out.println("4. View staff");
+                System.out.println("5. Update staff department, shift or salary");
+                System.out.println("6. Change employment status");
+                System.out.println("7. Assign department head");
+                System.out.println("8. View departments and rooms");
+                System.out.println("9. Update room charge or maintenance status");
+                System.out.println("10. Change doctor's consultation fee");
+                System.out.println("11. Reset a user's forgotten password");
+                System.out.println("12. Hospital report");
+                System.out.println("13. Change my administrator name");
+                System.out.println("14. Export summary to text");
+                System.out.println("15. Review account requests");
+                System.out.println("0. Back");
             try {
                 int choice = input.number("Choice: ", 0, 15);
                 switch (choice) {
@@ -195,28 +184,26 @@ final class HospitalMenu {
 
     private void deskMenu(Person person) throws IOException {
         while (true) {
-            System.out.println("""
-                    \nReception and billing
-                    1. Register patient
-                    2. Search or view patient
-                    3. View doctors
-                    4. Book appointment
-                    5. View appointments
-                    6. Reschedule appointment
-                    7. Cancel appointment
-                    8. View rooms
-                    9. Admit patient
-                    10. View active admissions
-                    11. Discharge patient and create bill
-                    12. Assign nurse to admitted patient
-                    13. Remove nurse assignment
-                    14. View patient bills
-                    15. Record payment
-                    16. Apply bill discount
-                    17. Add/remove waiting patient (until exit)
-                    18. Show waiting list
-                    0. Back
-                    """);
+                System.out.println("\nReception and billing");
+                System.out.println("1. Register patient");
+                System.out.println("2. Search or view patient");
+                System.out.println("3. View doctors");
+                System.out.println("4. Book appointment");
+                System.out.println("5. View appointments");
+                System.out.println("6. Reschedule appointment");
+                System.out.println("7. Cancel appointment");
+                System.out.println("8. View rooms");
+                System.out.println("9. Admit patient");
+                System.out.println("10. View active admissions");
+                System.out.println("11. Discharge patient and create bill");
+                System.out.println("12. Assign nurse to admitted patient");
+                System.out.println("13. Remove nurse assignment");
+                System.out.println("14. View patient bills");
+                System.out.println("15. Record payment");
+                System.out.println("16. Apply bill discount");
+                System.out.println("17. Add/remove waiting patient (until exit)");
+                System.out.println("18. Show waiting list");
+                System.out.println("0. Back");
             try {
                 int choice = input.number("Choice: ", 0, 18);
                 switch (choice) {
@@ -253,7 +240,7 @@ final class HospitalMenu {
         switch (choice) {
             case 1 -> showAppointments(doctor.getAppointments());
             case 2 -> {
-                Appointment visit = choose("Open appointments", scheduled(doctor.getAppointments()), this::appointmentLabel);
+                Appointment visit = choose("Open appointments", scheduled(doctor.getAppointments()));
                 Bill bill = service.completeAppointment(visit);
                 saved("Visit completed. Consultation bill created");
                 showBill(bill);
@@ -276,10 +263,10 @@ final class HospitalMenu {
 
     private void nurseMenu(Nurse nurse, int choice) throws IOException {
         switch (choice) {
-            case 1 -> printList(nurse.getAssignedPatients(), this::patientLabel);
-            case 2 -> showRecord(choose("Assigned patients", nurse.getAssignedPatients(), this::patientLabel));
+            case 1 -> printList(nurse.getAssignedPatients());
+            case 2 -> showRecord(choose("Assigned patients", nurse.getAssignedPatients()));
             case 3 -> {
-                Patient patient = choose("Assigned patients", nurse.getAssignedPatients(), this::patientLabel);
+                Patient patient = choose("Assigned patients", nurse.getAssignedPatients());
                 service.addEntry(patient, "Clinical note", authorEntry(nurse, input.text("Nursing note: ")));
                 saved("Nursing note recorded");
             }
@@ -293,14 +280,12 @@ final class HospitalMenu {
             case 2 -> bookAppointment(patient);
             case 3 -> showAppointments(patient.getAppointments());
             case 4 -> {
-                Appointment visit = choose("Upcoming appointments", patient.getAppointments().stream()
-                        .filter(Appointment::isUpcoming).toList(), this::appointmentLabel);
+                Appointment visit = choose("Upcoming appointments", upcoming(patient));
                 service.reschedule(visit, input.dateTime());
                 saved("Appointment rescheduled");
             }
             case 5 -> {
-                Appointment visit = choose("Upcoming appointments", patient.getAppointments().stream()
-                        .filter(Appointment::isUpcoming).toList(), this::appointmentLabel);
+                Appointment visit = choose("Upcoming appointments", upcoming(patient));
                 service.cancel(visit);
                 saved("Appointment cancelled");
             }
@@ -336,13 +321,13 @@ final class HospitalMenu {
         String name = input.text("Name: ");
         Staff staff;
         if (role == 1) {
-            staff = new Doctor(hospital.nextID(Doctor.class), name, input.text("Specialization: "),
+            staff = new Doctor(hospital.nextID("Doctor"), name, input.text("Specialization: "),
                     input.money("Consultation fee (BDT): "));
         } else if (role == 2) {
-            staff = new Nurse(hospital.nextID(Nurse.class), name, input.text("Qualification: "),
+            staff = new Nurse(hospital.nextID("Nurse"), name, input.text("Qualification: "),
                     input.text("Registration number: "));
         } else {
-            staff = new Receptionist(hospital.nextID(Receptionist.class), name, input.text("Desk number: "));
+            staff = new Receptionist(hospital.nextID("Receptionist"), name, input.text("Desk number: "));
         }
         staff.setDepartment(selectDepartment());
         staff.setShift(input.text("Shift: "));
@@ -352,7 +337,7 @@ final class HospitalMenu {
     }
 
     private void registerPatient() throws HospitalException, IOException {
-        Patient patient = new Patient(hospital.nextID(Patient.class), input.text("Name: "),
+        Patient patient = new Patient(hospital.nextID("Patient"), input.text("Name: "),
                 input.text("Emergency contact: "));
         patient.setDateOfBirth(input.date("Date of birth (yyyy-MM-dd): "));
         patient.setBloodGroup(input.text("Blood group (A+, A-, B+, B-, AB+, AB-, O+, O-, Unknown): "));
@@ -401,8 +386,10 @@ final class HospitalMenu {
     }
 
     private void showStaff() {
-        printList(hospital.getStaffMembers(), s -> s + " | " + s.getStatus()
-                + " | " + departmentName(s) + " | BDT " + s.getSalary() + " | " + s.getShift());
+        for (Staff member : hospital.getStaffMembers()) {
+            System.out.println(member + " | " + member.getStatus() + " | " + departmentName(member)
+                    + " | BDT " + member.getSalary() + " | " + member.getShift());
+        }
     }
 
     private void updateStaff() throws IOException {
@@ -421,15 +408,18 @@ final class HospitalMenu {
         for (Staff member : hospital.getStaffMembers()) {
             if (member != auth.user() && !member.getID().equals("40001")) choices.add(member);
         }
-        Staff staff = choose("Staff", choices, Person::toString);
+        Staff staff = choose("Staff", choices);
         service.changeStaffStatus(staff, input.chooseEnum("Employment status", EmploymentStatus.values()));
         saved("Employment status changed");
     }
 
     private void assignHead() throws IOException {
         Department department = selectDepartment();
-        Doctor doctor = choose("Department doctors", hospital.getDoctors().stream()
-                .filter(d -> d.isActive() && d.getDepartment() == department).toList(), this::doctorLabel);
+        ArrayList<Doctor> choices = new ArrayList<>();
+        for (Doctor member : activeDoctors()) {
+            if (member.getDepartment() == department) choices.add(member);
+        }
+        Doctor doctor = choose("Department doctors", choices);
         department.assignHead(doctor);
         saved("Department head assigned");
     }
@@ -443,7 +433,7 @@ final class HospitalMenu {
     }
 
     private void changeFee() throws IOException {
-        Doctor doctor = choose("Doctors", hospital.getDoctors(), this::doctorLabel);
+        Doctor doctor = choose("Doctors", hospital.getDoctors());
         doctor.setConsultationFee(input.money("New consultation fee (BDT): "));
         saved("Fee updated");
     }
@@ -452,18 +442,17 @@ final class HospitalMenu {
         if (hospital.getDepartments().isEmpty()) System.out.println("No departments");
         for (Department department : hospital.getDepartments()) {
             System.out.println(department.getID() + " | " + department.getName() + " | Head: "
-                    + department.getHead().map(Doctor::getName).orElse("Unassigned"));
-            printList(department.getRooms(), this::roomLabel);
+                    + department.headName());
+            printList(department.getRooms());
         }
     }
 
     private void showDoctors() {
-        printList(hospital.getDoctors().stream().filter(Doctor::isActive).toList(), this::doctorLabel);
+        printList(activeDoctors());
     }
 
     private void bookAppointment(Patient patient) throws HospitalException, IOException {
-        Doctor doctor = choose("Available doctors", hospital.getDoctors().stream()
-                .filter(Doctor::isActive).toList(), this::doctorLabel);
+        Doctor doctor = choose("Available doctors", activeDoctors());
         LocalDateTime time = input.dateTime();
         int minutes = input.number("Duration in minutes: ", 5, 240);
         Appointment appointment = service.bookAppointment(patient, doctor, time, minutes, input.text("Reason: "));
@@ -472,29 +461,32 @@ final class HospitalMenu {
     }
 
     private List<Appointment> scheduled(List<Appointment> appointments) {
-        return appointments.stream().filter(a -> a.getStatus() == Appointment.Status.SCHEDULED).toList();
+        ArrayList<Appointment> result = new ArrayList<>();
+        for (Appointment visit : appointments) {
+            if (visit.getStatus() == Appointment.Status.SCHEDULED) result.add(visit);
+        }
+        return result;
     }
 
     private void reschedule(Patient patient) throws HospitalException, IOException {
-        Appointment appointment = choose("Open appointments", scheduled(patient.getAppointments()), this::appointmentLabel);
+        Appointment appointment = choose("Open appointments", scheduled(patient.getAppointments()));
         service.reschedule(appointment, input.dateTime());
         saved("Appointment rescheduled");
     }
 
     private void cancelAppointment(Patient patient) throws IOException {
-        Appointment appointment = choose("Open appointments", scheduled(patient.getAppointments()), this::appointmentLabel);
+        Appointment appointment = choose("Open appointments", scheduled(patient.getAppointments()));
         service.cancel(appointment);
         saved("Appointment cancelled");
     }
 
     private void showAppointments(List<Appointment> appointments) {
-        printList(appointments, this::appointmentLabel);
+        printList(appointments);
     }
 
     private void admitPatient() throws HospitalException, IOException {
         Patient patient = selectPatient();
-        Doctor doctor = choose("Active doctors", hospital.getDoctors().stream().filter(Doctor::isActive).toList(),
-                this::doctorLabel);
+        Doctor doctor = choose("Active doctors", activeDoctors());
         Room room = selectRoom(true);
         Admission admission = service.admitPatient(patient, doctor, room);
         saved("Patient admitted");
@@ -502,27 +494,30 @@ final class HospitalMenu {
     }
 
     private void showAdmissions(List<Admission> admissions) {
-        printList(admissions, this::admissionLabel);
+        printList(admissions);
     }
 
     private void dischargePatient() throws HospitalException, IOException {
-        Admission stay = choose("Active admissions", service.activeAdmissions(), this::admissionLabel);
+        Admission stay = choose("Active admissions", service.activeAdmissions());
         Bill bill = service.dischargeAndBill(stay, input.money("Other charges (BDT): "));
         saved("Patient discharged and bill created");
         showBill(bill);
     }
 
     private void assignNurse() throws IOException {
-        Admission stay = choose("Active admissions", service.activeAdmissions(), this::admissionLabel);
-        Nurse nurse = choose("Available nurses", hospital.getNurses().stream().filter(Nurse::isActive).toList(),
-                n -> n + " | Assigned patients: " + n.getPatientCount());
+        Admission stay = choose("Active admissions", service.activeAdmissions());
+        ArrayList<Nurse> choices = new ArrayList<>();
+        for (Nurse member : hospital.getNurses()) {
+            if (member.isActive()) choices.add(member);
+        }
+        Nurse nurse = choose("Available nurses", choices);
         service.assignNurse(nurse, stay.getPatient());
         saved("Nurse assigned");
     }
 
     private void removeNurseAssignment() throws IOException {
-        Nurse nurse = choose("Nurses", hospital.getNurses(), Person::toString);
-        Patient patient = choose("Assigned patients", nurse.getAssignedPatients(), this::patientLabel);
+        Nurse nurse = choose("Nurses", hospital.getNurses());
+        Patient patient = choose("Assigned patients", nurse.getAssignedPatients());
         service.removeAssignment(nurse, patient);
         saved("Assignment removed");
     }
@@ -534,7 +529,7 @@ final class HospitalMenu {
     private void showBills(Patient patient) {
         List<Bill> bills = billsFor(patient);
         if (bills.isEmpty()) System.out.println("No bills");
-        else bills.forEach(this::showBill);
+        else for (Bill bill : bills) showBill(bill);
     }
 
     private void showBill(Bill bill) {
@@ -550,15 +545,14 @@ final class HospitalMenu {
     }
 
     private Bill chooseBill() {
-        return choose("Patient bills", billsFor(selectPatient()), b -> b.getID() + " | " + b.statusLabel()
-                + " | Due BDT " + b.calculateDueAmount());
+        return choose("Patient bills", billsFor(selectPatient()));
     }
 
     private void recordPayment(Person person) throws HospitalException, IOException {
         Bill bill = chooseBill();
         BigDecimal amount = input.money("Received amount (BDT): ");
         Payment.Method method = input.chooseEnum("Payment methods", Payment.Method.values());
-        Payment payment = new Payment(UUID.randomUUID().toString(), bill.getID(), amount, method);
+        Payment payment = new Payment(hospital.nextRecordID("PAY"), bill.getID(), amount, method);
         service.pay(bill, payment);
         saved("Payment recorded");
         System.out.print(bill.changeHistory());
@@ -579,11 +573,11 @@ final class HospitalMenu {
         System.out.println("\nMedical record - " + patientLabel(patient));
         System.out.println("Last updated: " + record.getLastUpdated());
         System.out.println("Allergies");
-        printList(record.getAllergies(), s -> s);
+        printList(record.getAllergies());
         System.out.println("Diagnoses");
-        printList(record.getDiagnoses(), s -> s);
+        printList(record.getDiagnoses());
         System.out.println("Clinical notes");
-        printList(record.getClinicalNotes(), s -> s);
+        printList(record.getClinicalNotes());
         System.out.println("Prescriptions");
         if (record.getPrescriptions().isEmpty()) System.out.println("No prescriptions");
         for (Prescription rx : record.getPrescriptions()) {
@@ -599,7 +593,7 @@ final class HospitalMenu {
     private void recordPrescription(Doctor doctor) throws IOException {
         Patient patient = selectDoctorPatient(doctor);
         System.out.println("Recorded allergies: " + service.recordFor(patient).getAllergies());
-        Prescription rx = new Prescription(UUID.randomUUID().toString(), patient, doctor,
+        Prescription rx = new Prescription(hospital.nextRecordID("RX"), patient, doctor,
                 input.text("Record instructions: "));
         int count = input.number("Number of items: ", 1, 50);
         for (int i = 1; i <= count; i++) {
@@ -612,7 +606,7 @@ final class HospitalMenu {
     }
 
     private Patient selectDoctorPatient(Doctor doctor) {
-        return choose("Patients linked to your visits", service.patientsFor(doctor), this::patientLabel);
+        return choose("Patients linked to your visits", service.patientsFor(doctor));
     }
 
     private void editContact(Person person) {
@@ -655,27 +649,30 @@ final class HospitalMenu {
     }
 
     private Patient selectPatient() {
-        String query = input.line("Search by ID, name or phone (blank for all): ").toLowerCase(Locale.ROOT);
+        String query = input.line("Search by ID, name or phone (blank for all): ").toLowerCase();
         ArrayList<Patient> matches = new ArrayList<>();
         for (Patient patient : hospital.getPatients()) {
-            if (patient.getID().contains(query) || patient.getName().toLowerCase(Locale.ROOT).contains(query)
+            if (patient.getID().contains(query) || patient.getName().toLowerCase().contains(query)
                     || patient.getPhoneNumber().contains(query)) matches.add(patient);
         }
-        return choose("Patients", matches, this::patientLabel);
+        return choose("Patients", matches);
     }
 
     private Staff selectStaff() {
-        return choose("Staff", hospital.getStaffMembers().stream()
-                .filter(s -> !(s instanceof Administrator)).toList(), Person::toString);
+        ArrayList<Staff> choices = new ArrayList<>();
+        for (Staff member : hospital.getStaffMembers()) {
+            if (!(member instanceof Administrator)) choices.add(member);
+        }
+        return choose("Staff", choices);
     }
 
     private Department selectDepartment() {
-        return choose("Departments", hospital.getDepartments(), d -> d.getID() + " | " + d.getName());
+        return choose("Departments", hospital.getDepartments());
     }
 
     private Room selectRoom(boolean availableOnly) {
         Department department = selectDepartment();
-        return choose("Rooms", availableOnly ? department.getAvailableRooms() : department.getRooms(), this::roomLabel);
+        return choose("Rooms", availableOnly ? department.getAvailableRooms() : department.getRooms());
     }
 
     private String departmentName(Staff staff) {
@@ -712,13 +709,49 @@ final class HospitalMenu {
         return LocalDateTime.now().withNano(0) + " | " + author.getName() + " (" + author.getID() + ") | " + entry;
     }
 
-    private <T> T choose(String title, List<T> items, Function<T, String> label) {
-        return input.choose(title, items, label);
+    private List<Doctor> activeDoctors() {
+        ArrayList<Doctor> doctors = new ArrayList<>();
+        for (Doctor doctor : hospital.getDoctors()) {
+            if (doctor.isActive()) doctors.add(doctor);
+        }
+        return doctors;
     }
 
-    private <T> void printList(List<T> items, Function<T, String> label) {
+    private List<Appointment> upcoming(Patient patient) {
+        ArrayList<Appointment> result = new ArrayList<>();
+        for (Appointment visit : patient.getAppointments()) {
+            if (visit.isUpcoming()) result.add(visit);
+        }
+        return result;
+    }
+
+    private String label(Object item) {
+        if (item instanceof Patient patient) return patientLabel(patient);
+        if (item instanceof Doctor doctor) return doctorLabel(doctor);
+        if (item instanceof Nurse nurse) return nurse + " | Assigned patients: " + nurse.getPatientCount();
+        if (item instanceof Appointment visit) return appointmentLabel(visit);
+        if (item instanceof Admission stay) return admissionLabel(stay);
+        if (item instanceof Room room) return roomLabel(room);
+        if (item instanceof Department department) return department.getID() + " | " + department.getName();
+        if (item instanceof Bill bill)
+            return bill.getID() + " | " + bill.statusLabel() + " | Due BDT " + bill.calculateDueAmount();
+        return item.toString();
+    }
+
+    private <T> T choose(String title, List<T> items) {
+        if (items.isEmpty()) throw new IllegalStateException("No " + title + " available");
+        System.out.println(title);
+        for (int i = 0; i < items.size(); i++) {
+            System.out.println((i + 1) + ". " + label(items.get(i)));
+        }
+        int choice = input.number("Select (0 to cancel): ", 0, items.size());
+        if (choice == 0) throw new IllegalArgumentException("Cancelled");
+        return items.get(choice - 1);
+    }
+
+    private void printList(List<?> items) {
         if (items.isEmpty()) System.out.println("No entries");
-        else for (T item : items) System.out.println(label.apply(item));
+        for (Object item : items) System.out.println(label(item));
     }
 
     private void saved(String message) throws IOException {

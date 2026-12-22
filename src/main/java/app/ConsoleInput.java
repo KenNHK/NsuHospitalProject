@@ -1,27 +1,18 @@
 package app;
 
-import java.io.Console;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.function.Function;
 
 final class ConsoleInput {
-    private final Console console = System.console();
-    private final Scanner scanner = console == null ? new Scanner(System.in) : null;
+    private final Scanner scanner = new Scanner(System.in);
 
     String line(String prompt) {
-        String value;
-        if (console != null) {
-            value = console.readLine("%s", prompt);
-        } else {
-            System.out.print(prompt);
-            value = scanner.hasNextLine() ? scanner.nextLine() : null;
-        }
-        if (value == null) throw new NoSuchElementException("Input ended");
-        return value.trim();
+        System.out.print(prompt);
+        if (!scanner.hasNextLine()) throw new NoSuchElementException("Input ended");
+        return scanner.nextLine().trim();
     }
 
     String text(String prompt) {
@@ -29,15 +20,9 @@ final class ConsoleInput {
     }
 
     char[] password(String prompt) {
-        if (console == null) {
-            System.out.println("Password input is visible in this console. Use the GUI for masked input.");
-            System.out.print(prompt);
-            if (!scanner.hasNextLine()) throw new NoSuchElementException("Input ended");
-            return scanner.nextLine().toCharArray();
-        }
-        char[] value = console.readPassword("%s", prompt);
-        if (value == null) throw new NoSuchElementException("Input ended");
-        return value;
+        System.out.print(prompt);
+        if (!scanner.hasNextLine()) throw new NoSuchElementException("Input ended");
+        return scanner.nextLine().toCharArray();
     }
 
     char[] newPassword() {
@@ -73,18 +58,13 @@ final class ConsoleInput {
         return LocalDateTime.parse(text("Time (yyyy-MM-dd HH:mm): "), format);
     }
 
-    <T> T choose(String title, List<T> items, Function<T, String> label) {
-        if (items.isEmpty()) throw new IllegalStateException("No " + title + " available");
-        System.out.println("\n" + title);
-        for (int i = 0; i < items.size(); i++) {
-            System.out.println((i + 1) + ". " + label.apply(items.get(i)));
-        }
-        int choice = number("Select (0 to cancel): ", 0, items.size());
-        if (choice == 0) throw new IllegalArgumentException("Cancelled");
-        return items.get(choice - 1);
-    }
-
     <T extends Enum<T>> T chooseEnum(String title, T[] items) {
-        return choose(title, Arrays.asList(items), Enum::name);
+        System.out.println(title);
+        for (int i = 0; i < items.length; i++) {
+            System.out.println((i + 1) + ". " + items[i]);
+        }
+        int choice = number("Select (0 to cancel): ", 0, items.length);
+        if (choice == 0) throw new IllegalArgumentException("Cancelled");
+        return items[choice - 1];
     }
 }

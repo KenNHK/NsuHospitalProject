@@ -98,15 +98,15 @@ public final class AuthService {
         String name = request.getName();
         Staff staff;
         if (role.equals("Administrator")) {
-            staff = new Administrator(hospital.nextID(Administrator.class), name);
+            staff = new Administrator(hospital.nextID("Administrator"), name);
         } else {
             if (hospital.findDepartment(departmentID) == null)
                 throw new IllegalArgumentException("Select an existing department");
             if (role.equals("Doctor"))
-                staff = new Doctor(hospital.nextID(Doctor.class), name, request.getSpecialty(), storage.Checks.parseMoney(jobDetail));
+                staff = new Doctor(hospital.nextID("Doctor"), name, request.getSpecialty(), storage.Checks.parseMoney(jobDetail));
             else if (role.equals("Nurse"))
-                staff = new Nurse(hospital.nextID(Nurse.class), name, request.getSpecialty(), request.getRegistration());
-            else staff = new Receptionist(hospital.nextID(Receptionist.class), name, jobDetail);
+                staff = new Nurse(hospital.nextID("Nurse"), name, request.getSpecialty(), request.getRegistration());
+            else staff = new Receptionist(hospital.nextID("Receptionist"), name, jobDetail);
             staff.setDepartment(hospital.findDepartment(departmentID));
             staff.setShift(shift);
             staff.updateSalary(storage.Checks.parseMoney(salary));

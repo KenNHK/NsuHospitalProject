@@ -20,15 +20,13 @@ import login.AccountRequest;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.file.*;
+import java.io.File;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 
-import static org.example.demo.FormDialog.*;
+import org.example.demo.FormDialog.Action;
 
 public class HelloController {
     public HelloController() {}
@@ -39,8 +37,6 @@ public class HelloController {
     @FXML private StackPane screen;
 
     private FileSave file;
-    private FileChannel lockChannel;
-    private FileLock lock;
     private Hospital hospital;
     private HospitalService service;
     private AuthService auth;
@@ -49,25 +45,17 @@ public class HelloController {
     private BorderPane workspace;
     private VBox page;
     private Label status;
-    private final Map<String, Button> navigation = new LinkedHashMap<>();
+    private final ArrayList<Button> navigation = new ArrayList<>();
 
-    public void open(Path directory) {
+    public void open(File directory) {
         try {
-            Files.createDirectories(directory);
-            lockChannel = FileChannel.open(directory.resolve("hospital.lock"),
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-            lock = lockChannel.tryLock();
-            if (lock == null) throw new IOException("This hospital is already open in another application.");
-            file = new FileSave(directory.resolve("hospital.bin"));
-            try {
+            file = new FileSave(new File(directory, "hospital.bin"));
+            if (!file.isFirstSetup()) {
                 hospital = file.load();
                 auth = new AuthService(hospital);
                 service = new HospitalService(hospital, auth);
-                loginScreen("", "");
-            } catch (NoSuchFileException e) {
-                if (!file.isFirstSetup()) throw e;
-                loginScreen("", "");
             }
+            loginScreen("", "");
         } catch (Exception e) {
             VBox error = new VBox(14, label("Unable to open hospital", "title"),
                     label(message(e), "error-text"),
@@ -76,14 +64,6 @@ public class HelloController {
             error.setAlignment(Pos.CENTER);
             error.setPadding(new Insets(30));
             screen.getChildren().setAll(error);
-        }
-    }
-
-    public void close() throws IOException {
-        try {
-            if (lock != null && lock.isValid()) lock.release();
-        } finally {
-            if (lockChannel != null) lockChannel.close();
         }
     }
 
@@ -200,9 +180,9 @@ public class HelloController {
         PasswordField repeat = form.password("Confirm password", "setup-repeat");
         form.show("Sign up", () -> {
             Hospital candidate = new Hospital("H1");
-            Administrator admin = new Administrator(candidate.nextID(Administrator.class), required(name, "Name"));
-            admin.setEmail(required(email, "Email"));
-            char[] pass = confirmed(password, repeat);
+            Administrator admin = new Administrator(candidate.nextID("Administrator"), FormDialog.required(name, "Name"));
+            admin.setEmail(FormDialog.required(email, "Email"));
+            char[] pass = FormDialog.confirmed(password, repeat);
             try {
                 candidate.initialize(admin, pass);
             } finally {
@@ -268,7 +248,7 @@ public class HelloController {
             char[] pass = (visible.isVisible() ? visible : password).getText().toCharArray();
             visible.clear();
             try {
-                current = auth.signIn(required(field, "User ID"), pass);
+                current = auth.signIn(FormDialog.required(field, "User ID"), pass);
                 password.clear();
                 if (hospital.needsHospital()) addHospitalScreen();
                 else showWorkspace();
@@ -293,11 +273,11 @@ public class HelloController {
         Button forgotID = action("Forgot user ID?", "forgot-id", () -> lookup(false), false);
         FlowPane help = new FlowPane(8, 6, forgotPassword, forgotID);
         if (hospital == null) {
-            for (Button button : new Button[]{signup, staff, track, forgotPassword, forgotID}) {
+            for (Button button : new Button[]{signup, staff, forgotPassword, forgotID}) {
                 button.setOnAction(event -> error.setText(guidance));
             }
         } else if (hospital.needsHospital()) {
-            for (Button button : new Button[]{signup, staff, admin, track}) {
+            for (Button button : new Button[]{signup, staff, admin}) {
                 button.setOnAction(event -> error.setText("The first administrator must sign in and add the hospital."));
             }
         }
@@ -419,15 +399,19 @@ public class HelloController {
         button.setMaxWidth(Double.MAX_VALUE);
         button.getStyleClass().add("nav-button");
         button.setOnAction(event -> run(() -> go(key)));
-        navigation.put(key, button);
+        navigation.add(button);
         side.getChildren().add(button);
     }
 
     private void go(String key) {
-        if (!navigation.containsKey(key)) throw new IllegalStateException("This page is unavailable for your account");
+        Button selected = null;
+        for (Button button : navigation) {
+            if (button.getId().equals("nav-" + key)) selected = button;
+        }
+        if (selected == null) throw new IllegalStateException("This page is unavailable for your account");
         currentPage = key;
-        navigation.values().forEach(b -> b.getStyleClass().remove("nav-selected"));
-        navigation.get(key).getStyleClass().add("nav-selected");
+        for (Button button : navigation) button.getStyleClass().remove("nav-selected");
+        selected.getStyleClass().add("nav-selected");
         page.getChildren().clear();
         switch (key) {
             case "overview" -> overview();
@@ -478,23 +462,27 @@ public class HelloController {
         heading("Overview", "Welcome, " + current.getName());
         HBox cards = new HBox(13);
         if (desk()) {
-            int capacity = allRooms().stream().mapToInt(Room::getCapacity).sum();
-            int occupied = allRooms().stream().mapToInt(r -> r.getActiveAdmissions().size()).sum();
-            BigDecimal due = hospital.getBills().stream().map(Bill::calculateDueAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            int capacity = 0;
+            int occupied = 0;
+            for (Room room : allRooms()) {
+                capacity += room.getCapacity();
+                occupied += room.getActiveAdmissions().size();
+            }
+            BigDecimal due = totalDue(hospital.getBills());
             cards.getChildren().addAll(metric("Patients", "" + hospital.getPatients().size(), "Registered accounts"),
                     metric("Staff", "" + hospital.getStaffMembers().size(), "All staff roles"),
                     metric("Occupied beds", occupied + " / " + capacity, "Active admissions"),
                     metric("Outstanding", money(due), "Unpaid balance"));
         } else if (current instanceof Patient patient) {
-            BigDecimal due = visibleBills().stream().map(Bill::calculateDueAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            cards.getChildren().addAll(metric("Appointments", "" + visibleAppointments().stream().filter(Appointment::isUpcoming).count(), "Upcoming"),
+            BigDecimal due = totalDue(visibleBills());
+            cards.getChildren().addAll(metric("Appointments", "" + upcomingCount(), "Upcoming"),
                     metric("Admission", patient.isAdmitted() ? "Admitted" : "Outpatient", "Current status"),
                     metric("Balance", money(due), "Outstanding bills"));
         } else {
             cards.getChildren().addAll(metric("Patients", "" + clinicalPatients().size(), "Linked patients"),
-                    metric("Admissions", "" + visibleAdmissions().stream().filter(Admission::isActive).count(), "Active"));
+                    metric("Admissions", "" + activeStayCount(), "Active"));
             if (current instanceof Doctor) cards.getChildren().add(metric("Appointments",
-                    "" + visibleAppointments().stream().filter(Appointment::isUpcoming).count(), "Upcoming"));
+                    "" + upcomingCount(), "Upcoming"));
         }
         page.getChildren().add(cards);
         if (desk()) page.getChildren().add(label("Available beds excluding maintenance: " + service.freeBeds(), "field-label"));
@@ -503,14 +491,18 @@ public class HelloController {
         VBox quick = new VBox(14, label("Quick access", "section-title"));
         quick.getStyleClass().add("surface");
         FlowPane links = new FlowPane(10, 10);
-        navigation.forEach((key, button) -> {
+        for (Button button : navigation) {
+            String key = button.getId().substring(4);
             if (!key.equals("overview")) links.getChildren().add(action(button.getText(), "quick-" + key, () -> go(key), false));
-        });
+        }
         quick.getChildren().add(links);
         page.getChildren().add(quick);
         if (desk() || current instanceof Doctor || current instanceof Patient) {
-            List<Appointment> upcoming = visibleAppointments().stream().filter(Appointment::isUpcoming)
-                    .sorted(Comparator.comparing(Appointment::getStart)).limit(6).toList();
+            ArrayList<Appointment> upcoming = new ArrayList<>();
+            for (Appointment visit : sortedAppointments()) {
+                if (visit.isUpcoming()) upcoming.add(visit);
+                if (upcoming.size() == 6) break;
+            }
             TablePage<Appointment> table = appointmentTable(upcoming);
             table.table.setPrefHeight(255);
             table.table.setMinHeight(190);
@@ -519,7 +511,11 @@ public class HelloController {
     }
 
     private List<Room> allRooms() {
-        return hospital.getDepartments().stream().flatMap(d -> d.getRooms().stream()).toList();
+        ArrayList<Room> rooms = new ArrayList<>();
+        for (Department department : hospital.getDepartments()) {
+            rooms.addAll(department.getRooms());
+        }
+        return rooms;
     }
 
     private String departmentName(Staff staff) {
@@ -536,31 +532,75 @@ public class HelloController {
     private String personName(Person p) { return p.getID() + " · " + p.getName(); }
 
     private List<Doctor> activeDoctors() {
-        return hospital.getDoctors().stream().filter(Doctor::isActive).toList();
+        ArrayList<Doctor> doctors = new ArrayList<>();
+        for (Doctor doctor : hospital.getDoctors()) {
+            if (doctor.isActive()) doctors.add(doctor);
+        }
+        return doctors;
     }
 
     private List<Appointment> visibleAppointments() {
         if (current instanceof Patient p) return p.getAppointments();
         if (current instanceof Doctor d) return d.getAppointments();
-        if (desk()) return hospital.getPatients().stream().flatMap(p -> p.getAppointments().stream()).toList();
+        if (desk()) {
+            ArrayList<Appointment> visits = new ArrayList<>();
+            for (Patient patient : hospital.getPatients()) visits.addAll(patient.getAppointments());
+            return visits;
+        }
         return List.of();
     }
 
     private List<Admission> visibleAdmissions() {
         if (current instanceof Patient p) return p.getAdmissionHistory();
-        List<Admission> all = hospital.getPatients().stream().flatMap(p -> p.getAdmissionHistory().stream()).toList();
-        if (desk()) return all;
-        if (current instanceof Doctor d) return all.stream().filter(a -> a.getDoctor() == d).toList();
-        if (current instanceof Nurse) {
-            Nurse nurse = (Nurse) current;
-            List<Patient> assigned = nurse.getAssignedPatients();
-            ArrayList<Admission> result = new ArrayList<>();
-            for (Admission stay : all) {
-                if (stay.isActive() && assigned.contains(stay.getPatient())) result.add(stay);
+        ArrayList<Admission> result = new ArrayList<>();
+        if (current instanceof Nurse nurse) {
+            for (Patient patient : nurse.getAssignedPatients()) {
+                for (Admission stay : patient.getAdmissionHistory()) {
+                    if (stay.isActive()) result.add(stay);
+                }
             }
-            return result;
+        } else {
+            for (Patient patient : hospital.getPatients()) {
+                for (Admission stay : patient.getAdmissionHistory()) {
+                    if (desk() || stay.getDoctor() == current) result.add(stay);
+                }
+            }
         }
-        return List.of();
+        return result;
+    }
+
+    private BigDecimal totalDue(List<Bill> bills) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Bill bill : bills) total = total.add(bill.calculateDueAmount());
+        return total;
+    }
+
+    private int upcomingCount() {
+        int count = 0;
+        for (Appointment visit : visibleAppointments()) {
+            if (visit.isUpcoming()) count++;
+        }
+        return count;
+    }
+
+    private int activeStayCount() {
+        int count = 0;
+        for (Admission stay : visibleAdmissions()) {
+            if (stay.isActive()) count++;
+        }
+        return count;
+    }
+
+    private List<Appointment> sortedAppointments() {
+        ArrayList<Appointment> sorted = new ArrayList<>();
+        for (Appointment visit : visibleAppointments()) {
+            int position = sorted.size();
+            while (position > 0 && sorted.get(position - 1).getStart().isAfter(visit.getStart())) {
+                position--;
+            }
+            sorted.add(position, visit);
+        }
+        return sorted;
     }
 
     private List<Bill> visibleBills() {
@@ -580,7 +620,7 @@ public class HelloController {
         heading("Departments", "Manage departments and assign their heads.");
         TablePage<Department> table = new TablePage<>("departments", hospital.getDepartments(), "Search departments");
         table.column("ID", Department::getID).column("Name", Department::getName)
-                .column("Head doctor", d -> d.getHead().map(Doctor::getName).orElse("Unassigned"))
+                .column("Head doctor", d -> d.headName())
                 .column("Rooms", d -> String.valueOf(d.getRooms().size()))
                 .column("Staff", d -> String.valueOf(hospital.getStaffIn(d).size()));
         table.add(action("Add department", "add-department", this::addDepartment, true),
@@ -593,17 +633,21 @@ public class HelloController {
         TextField id = form.text("Department ID", "department-id", "");
         TextField name = form.text("Department name", "department-name", "");
         form.show(() -> {
-            hospital.addDepartment(new Department(required(id, "Department ID"), required(name, "Department name")));
+            hospital.addDepartment(new Department(FormDialog.required(id, "Department ID"), FormDialog.required(name, "Department name")));
             save("Department added");
         });
     }
 
     private void assignHead(Department department) throws IOException {
         FormDialog form = form("Assign department head");
+        ArrayList<Doctor> members = new ArrayList<>();
+        for (Doctor item : activeDoctors()) {
+            if (item.getDepartment() == department) members.add(item);
+        }
         ComboBox<Doctor> doctor = form.choice("Doctor", "head-doctor",
-                activeDoctors().stream().filter(d -> d.getDepartment() == department).toList(), this::personName);
+                members, this::personName);
         form.show(() -> {
-            department.assignHead(selected(doctor, "a doctor"));
+            department.assignHead(FormDialog.selected(doctor, "a doctor"));
             save("Department head assigned");
         });
     }
@@ -648,12 +692,13 @@ public class HelloController {
         TextField beds = form.text("Bed capacity", "room-beds", "1");
         TextField rate = form.text("Daily rate (BDT)", "room-rate", "0");
         form.show(() -> {
-            String key = required(id, "Room ID");
-            if (allRooms().stream().anyMatch(r -> r.getID().equals(key)))
-                throw new IllegalArgumentException("Room ID already exists");
-            Department target = selected(department, "a department");
-            Room room = new Room(key, required(number, "Room number"), number(beds, 1, 1000), amount(rate));
-            room.setType(selected(type, "a room type"));
+            String key = FormDialog.required(id, "Room ID");
+            for (Room room : allRooms()) {
+                if (room.getID().equals(key)) throw new IllegalArgumentException("Room ID already exists");
+            }
+            Department target = FormDialog.selected(department, "a department");
+            Room room = new Room(key, FormDialog.required(number, "Room number"), FormDialog.number(beds, 1, 1000), FormDialog.amount(rate));
+            room.setType(FormDialog.selected(type, "a room type"));
             target.addRoom(room);
             save("Room added");
         });
@@ -665,8 +710,8 @@ public class HelloController {
         ComboBox<Room.Type> type = form.choices("Room type", "room-type", Room.Type.values());
         type.setValue(room.getType());
         form.show(() -> {
-            BigDecimal value = amount(rate);
-            Room.Type chosen = selected(type, "a room type");
+            BigDecimal value = FormDialog.amount(rate);
+            Room.Type chosen = FormDialog.selected(type, "a room type");
             if (chosen != room.getType()) room.setType(chosen);
             room.setDailyCharge(value);
             save("Room updated");
@@ -696,8 +741,28 @@ public class HelloController {
         page.getChildren().add(table.view);
     }
 
-    private record Contact(TextField phone, TextField address, TextField email) {}
-    private record ContactValues(String phone, String address, String email) {}
+    private static final class Contact {
+        private final TextField phone;
+        private final TextField address;
+        private final TextField email;
+
+        private Contact(TextField phone, TextField address, TextField email) {
+            this.phone = phone;
+            this.address = address;
+            this.email = email;
+        }
+    }
+    private static final class ContactValues {
+        private final String phone;
+        private final String address;
+        private final String email;
+
+        private ContactValues(String phone, String address, String email) {
+            this.phone = phone;
+            this.address = address;
+            this.email = email;
+        }
+    }
 
     private Contact contactForm(FormDialog form, Person existing) {
         return new Contact(form.text("Phone", "phone", existing == null ? "" : existing.getPhoneNumber()),
@@ -706,18 +771,18 @@ public class HelloController {
     }
 
     private ContactValues contactValues(Contact contact) {
-        return new ContactValues(Person.checkedPhone(contact.phone().getText()), required(contact.address(), "Address"),
-                Person.checkedEmail(contact.email().getText()));
+        return new ContactValues(Person.checkedPhone(contact.phone.getText()), FormDialog.required(contact.address, "Address"),
+                Person.checkedEmail(contact.email.getText()));
     }
 
     private void setContact(Person person, ContactValues contact) {
-        person.setPhoneNumber(contact.phone());
-        person.setAddress(contact.address());
-        person.setEmail(contact.email());
+        person.setPhoneNumber(contact.phone);
+        person.setAddress(contact.address);
+        person.setEmail(contact.email);
     }
 
     private void register(Person person, PasswordField password, PasswordField repeat) throws HospitalException {
-        char[] pass = confirmed(password, repeat);
+        char[] pass = FormDialog.confirmed(password, repeat);
         try {
             auth.register(person, pass);
         } finally {
@@ -739,14 +804,14 @@ public class HelloController {
         PasswordField password = form.password("Password (8+ characters)", "new-password");
         PasswordField repeat = form.password("Confirm password", "repeat-password");
         form.show(() -> {
-            String fullName = required(name, "Name");
+            String fullName = FormDialog.required(name, "Name");
             Staff staff;
-            if (role.equals("Doctor")) staff = new Doctor(hospital.nextID(Doctor.class), fullName, required(detail1, "Specialization"), amount(detail2));
-            else if (role.equals("Nurse")) staff = new Nurse(hospital.nextID(Nurse.class), fullName, required(detail1, "Qualification"), required(detail2, "Registration number"));
-            else staff = new Receptionist(hospital.nextID(Receptionist.class), fullName, required(detail1, "Desk number"));
-            staff.setDepartment(selected(department, "a department"));
-            staff.setShift(required(shift, "Shift"));
-            staff.updateSalary(amount(salary));
+            if (role.equals("Doctor")) staff = new Doctor(hospital.nextID("Doctor"), fullName, FormDialog.required(detail1, "Specialization"), FormDialog.amount(detail2));
+            else if (role.equals("Nurse")) staff = new Nurse(hospital.nextID("Nurse"), fullName, FormDialog.required(detail1, "Qualification"), FormDialog.required(detail2, "Registration number"));
+            else staff = new Receptionist(hospital.nextID("Receptionist"), fullName, FormDialog.required(detail1, "Desk number"));
+            staff.setDepartment(FormDialog.selected(department, "a department"));
+            staff.setShift(FormDialog.required(shift, "Shift"));
+            staff.updateSalary(FormDialog.amount(salary));
             setContact(staff, contactValues(contact));
             register(staff, password, repeat);
             save("Registered " + staff.getName() + " · Login ID " + staff.getID());
@@ -766,13 +831,13 @@ public class HelloController {
         TextField fee = staff instanceof Doctor d ? form.text("Consultation fee (BDT)", "doctor-fee", d.getConsultationFee().toPlainString()) : null;
         Contact contact = contactForm(form, staff);
         form.show(() -> {
-            String fullName = required(name, "Name");
-            Department dep = selected(department, "a department");
-            String shiftName = required(shift, "Shift");
-            BigDecimal pay = amount(salary);
+            String fullName = FormDialog.required(name, "Name");
+            Department dep = FormDialog.selected(department, "a department");
+            String shiftName = FormDialog.required(shift, "Shift");
+            BigDecimal pay = FormDialog.amount(salary);
             ContactValues values = contactValues(contact);
-            String details = detail == null ? null : required(detail, "Details");
-            BigDecimal consultation = fee == null ? null : amount(fee);
+            String details = detail == null ? null : FormDialog.required(detail, "Details");
+            BigDecimal consultation = fee == null ? null : FormDialog.amount(fee);
             staff.setName(fullName);
             staff.setDepartment(dep);
             staff.setShift(shiftName);
@@ -793,7 +858,7 @@ public class HelloController {
         ComboBox<EmploymentStatus> choice = form.choices("Status", "employment-status", EmploymentStatus.values());
         choice.setValue(staff.getStatus());
         form.show(() -> {
-            service.changeStaffStatus(staff, selected(choice, "employment status"));
+            service.changeStaffStatus(staff, FormDialog.selected(choice, "employment status"));
             save("Employment status updated");
         });
     }
@@ -807,7 +872,7 @@ public class HelloController {
         PasswordField password = form.password("New password", "new-password");
         PasswordField repeat = form.password("Confirm password", "repeat-password");
         form.show(() -> {
-            char[] value = confirmed(password, repeat);
+            char[] value = FormDialog.confirmed(password, repeat);
             try {
                 auth.resetOther(person.getID(), proof.getText().toCharArray(), value);
             } finally {
@@ -853,10 +918,10 @@ public class HelloController {
         PasswordField password = form.password("Password (8+ characters)", "new-password");
         PasswordField repeat = form.password("Confirm password", "repeat-password");
         form.show(() -> {
-            Patient patient = new Patient(hospital.nextID(Patient.class), required(name, "Patient name"),
-                    required(emergency, "Emergency contact"));
-            patient.setDateOfBirth(LocalDate.parse(required(birth, "Birth date")));
-            patient.setBloodGroup(selected(group, "a blood group"));
+            Patient patient = new Patient(hospital.nextID("Patient"), FormDialog.required(name, "Patient name"),
+                    FormDialog.required(emergency, "Emergency contact"));
+            patient.setDateOfBirth(LocalDate.parse(FormDialog.required(birth, "Birth date")));
+            patient.setBloodGroup(FormDialog.selected(group, "a blood group"));
             setContact(patient, contactValues(contact));
             register(patient, password, repeat);
             if (current == null) {
@@ -876,10 +941,10 @@ public class HelloController {
         TextField emergency = form.text("Emergency contact", "patient-emergency", patient.getEmergencyContact());
         Contact contact = contactForm(form, patient);
         form.show(() -> {
-            String fullName = required(name, "Name");
-            LocalDate date = LocalDate.parse(required(birth, "Birth date"));
-            String blood = selected(group, "blood group");
-            String ec = required(emergency, "Emergency contact");
+            String fullName = FormDialog.required(name, "Name");
+            LocalDate date = LocalDate.parse(FormDialog.required(birth, "Birth date"));
+            String blood = FormDialog.selected(group, "blood group");
+            String ec = FormDialog.required(emergency, "Emergency contact");
             ContactValues values = contactValues(contact);
             patient.setDateOfBirth(date);
             patient.setName(fullName);
@@ -922,7 +987,7 @@ public class HelloController {
 
     private void appointments() {
         heading("Appointments", desk() ? "Book and manage patient visits." : "View your appointments and their status.");
-        List<Appointment> visits = visibleAppointments().stream().sorted(Comparator.comparing(Appointment::getStart)).toList();
+        List<Appointment> visits = sortedAppointments();
         TablePage<Appointment> table = appointmentTable(visits);
         if (desk() || current instanceof Patient) table.add(
                 action("Book appointment", "book-appointment", () -> bookAppointment(current instanceof Patient p ? p : null, null), true),
@@ -954,9 +1019,9 @@ public class HelloController {
         VBox options = form.options();
         form.button("Find open times", "slot-find", () -> run(() -> {
             options.getChildren().clear();
-            Doctor chosen = fixedDoctor == null ? selected(doctor, "a doctor") : fixedDoctor;
-            int minutes = number(duration, 5, 240);
-            String date = required(day, "Date");
+            Doctor chosen = fixedDoctor == null ? FormDialog.selected(doctor, "a doctor") : fixedDoctor;
+            int minutes = FormDialog.number(duration, 5, 240);
+            String date = FormDialog.required(day, "Date");
             options.getChildren().add(label("Doctor availability only • 09:00–17:00 suggestions", "muted"));
             HBox times = new HBox(6);
             for (int i = 540; i + minutes <= 1020; i += 30) {
@@ -964,7 +1029,7 @@ public class HelloController {
                 String candidate = date + " " + hour;
                 LocalDateTime slot;
                 try {
-                    slot = parseTime(candidate);
+                    slot = FormDialog.parseTime(candidate);
                 } catch (DateTimeException e) {
                     throw new IllegalArgumentException("Enter a real date as yyyy-MM-dd");
                 }
@@ -985,9 +1050,9 @@ public class HelloController {
             options.getChildren().add(times);
         }));
         form.show(() -> {
-            Patient p = fixedPatient == null ? selected(patient, "a patient") : fixedPatient;
-            Doctor d = fixedDoctor == null ? selected(doctor, "a doctor") : fixedDoctor;
-            service.bookAppointment(p, d, time(start), number(duration, 5, 240), required(reason, "Reason"));
+            Patient p = fixedPatient == null ? FormDialog.selected(patient, "a patient") : fixedPatient;
+            Doctor d = fixedDoctor == null ? FormDialog.selected(doctor, "a doctor") : fixedDoctor;
+            service.bookAppointment(p, d, FormDialog.time(start), FormDialog.number(duration, 5, 240), FormDialog.required(reason, "Reason"));
             save("Appointment booked");
         });
     }
@@ -1002,7 +1067,7 @@ public class HelloController {
         FormDialog form = form("Reschedule appointment");
         TextField start = form.text("New time (yyyy-MM-dd HH:mm)", "appointment-time", date(appointment.getStart()));
         form.show(() -> {
-            service.reschedule(appointment, time(start));
+            service.reschedule(appointment, FormDialog.time(start));
             save("Appointment rescheduled");
         });
     }
@@ -1054,13 +1119,20 @@ public class HelloController {
         if (!outpatient) throw new IllegalStateException("All registered patients are already admitted");
         if (activeDoctors().isEmpty()) throw new IllegalStateException("Register an active doctor first");
         FormDialog form = form("Admit patient");
-        ComboBox<Patient> patient = form.choice("Patient", "admit-patient-choice", hospital.getPatients().stream()
-                .filter(p -> !p.isAdmitted()).toList(), this::personName);
+        ArrayList<Patient> patients = new ArrayList<>();
+        for (Patient item : hospital.getPatients()) {
+            if (!item.isAdmitted()) patients.add(item);
+        }
+        ComboBox<Patient> patient = form.choice("Patient", "admit-patient-choice", patients, this::personName);
         ComboBox<Doctor> doctor = form.choice("Doctor", "admit-doctor", activeDoctors(), this::personName);
-        ComboBox<Room> room = form.choice("Available room", "admit-room", allRooms().stream().filter(Room::isAvailable).toList(),
+        ArrayList<Room> availableRooms = new ArrayList<>();
+        for (Room item : allRooms()) {
+            if (item.isAvailable()) availableRooms.add(item);
+        }
+        ComboBox<Room> room = form.choice("Available room", "admit-room", availableRooms,
                 r -> r.getRoomNumber() + " · " + departmentOf(r) + " · " + r.getAvailableBeds() + " beds");
         form.show(() -> {
-            service.admitPatient(selected(patient, "a patient"), selected(doctor, "a doctor"), selected(room, "a room"));
+            service.admitPatient(FormDialog.selected(patient, "a patient"), FormDialog.selected(doctor, "a doctor"), FormDialog.selected(room, "a room"));
             save("Patient admitted");
         });
     }
@@ -1070,12 +1142,20 @@ public class HelloController {
         FormDialog form = form("Discharge " + stay.getPatient().getName());
         TextField extra = form.text("Other charges (BDT)", "discharge-extras", "0");
         form.show(() -> {
-            Bill bill = service.dischargeAndBill(stay, amount(extra));
+            Bill bill = service.dischargeAndBill(stay, FormDialog.amount(extra));
             save("Patient discharged · Total bill " + money(bill.calculateTotal()));
         });
     }
 
-    private record Assignment(Nurse nurse, Patient patient) {}
+    private static final class Assignment {
+        private final Nurse nurse;
+        private final Patient patient;
+
+        private Assignment(Nurse nurse, Patient patient) {
+            this.nurse = nurse;
+            this.patient = patient;
+        }
+    }
 
     private void assignments() {
         heading("Nurse assignments", "Assign active nurses to admitted patients.");
@@ -1083,14 +1163,14 @@ public class HelloController {
         for (Nurse nurse : hospital.getNurses())
             for (Patient patient : nurse.getAssignedPatients()) entries.add(new Assignment(nurse, patient));
         TablePage<Assignment> table = new TablePage<>("assignments", entries, "Search nurse or patient");
-        table.column("Nurse ID", a -> a.nurse().getID()).column("Nurse", a -> a.nurse().getName())
-                .column("Patient ID", a -> a.patient().getID()).column("Patient", a -> a.patient().getName())
-                .column("Department", a -> departmentName(a.nurse()));
+        table.column("Nurse ID", a -> a.nurse.getID()).column("Nurse", a -> a.nurse.getName())
+                .column("Patient ID", a -> a.patient.getID()).column("Patient", a -> a.patient.getName())
+                .column("Department", a -> departmentName(a.nurse));
         table.add(action("Assign nurse", "assign-nurse", () -> assignNurse(null), true),
                 action("Remove assignment", "remove-assignment", () -> {
                     Assignment a = table.selected();
-                    if (confirm("Remove assignment", "Remove " + a.nurse().getName() + " from " + a.patient().getName() + "?")) {
-                        service.removeAssignment(a.nurse(), a.patient());
+                    if (confirm("Remove assignment", "Remove " + a.nurse.getName() + " from " + a.patient.getName() + "?")) {
+                        service.removeAssignment(a.nurse, a.patient);
                         save("Assignment removed");
                     }
                 }, false));
@@ -1103,11 +1183,15 @@ public class HelloController {
         FormDialog form = form("Assign nurse");
         ComboBox<Admission> admission = fixed == null ? form.choice("Admitted patient", "assignment-patient", service.activeAdmissions(),
                 a -> personName(a.getPatient()) + " · Room " + a.getRoom().getRoomNumber()) : null;
-        ComboBox<Nurse> nurse = form.choice("Nurse", "assignment-nurse", hospital.getNurses().stream().filter(Nurse::isActive).toList(),
+        ArrayList<Nurse> activeNurses = new ArrayList<>();
+        for (Nurse item : hospital.getNurses()) {
+            if (item.isActive()) activeNurses.add(item);
+        }
+        ComboBox<Nurse> nurse = form.choice("Nurse", "assignment-nurse", activeNurses,
                 n -> personName(n) + " · " + n.getPatientCount() + " assigned");
         form.show(() -> {
-            Admission stay = fixed == null ? selected(admission, "an admitted patient") : fixed;
-            service.assignNurse(selected(nurse, "a nurse"), stay.getPatient());
+            Admission stay = fixed == null ? FormDialog.selected(admission, "an admitted patient") : fixed;
+            service.assignNurse(FormDialog.selected(nurse, "a nurse"), stay.getPatient());
             save("Nurse assigned");
         });
     }
@@ -1137,21 +1221,22 @@ public class HelloController {
     }
 
     private String receipt(Bill bill) {
-        StringBuilder value = new StringBuilder("Bill ID: ").append(bill.getID())
-                .append("\nPatient: ").append(personName(bill.getPatient()))
-                .append("\nIssued: ").append(date(bill.getIssuedAt()))
-                .append("\n\nConsultation: ").append(money(bill.getConsultationCharge()))
-                .append("\nRoom: ").append(money(bill.getRoomCharge()))
-                .append("\nOther charges: ").append(money(bill.getOtherCharges()))
-                .append("\nDiscount: ").append(money(bill.getDiscount()))
-                .append("\nTotal: ").append(money(bill.calculateTotal()))
-                .append("\nPaid: ").append(money(bill.calculatePaidAmount()))
-                .append("\nDue: ").append(money(bill.calculateDueAmount()))
-                .append("\nStatus: ").append(bill.statusLabel()).append("\n\nPayments\n");
-        for (Payment payment : bill.getPayments())
-            value.append(date(payment.getPaymentDate())).append(" | ").append(payment.getMethod())
-                    .append(" | ").append(money(payment.getAmount())).append("\nID: ").append(payment.getID()).append("\n");
-        return hospital.getName() + "\n" + value;
+        String text = hospital.getName() + "\nBill ID: " + bill.getID()
+                + "\nPatient: " + personName(bill.getPatient())
+                + "\nIssued: " + date(bill.getIssuedAt())
+                + "\n\nConsultation: " + money(bill.getConsultationCharge())
+                + "\nRoom: " + money(bill.getRoomCharge())
+                + "\nOther charges: " + money(bill.getOtherCharges())
+                + "\nDiscount: " + money(bill.getDiscount())
+                + "\nTotal: " + money(bill.calculateTotal())
+                + "\nPaid: " + money(bill.calculatePaidAmount())
+                + "\nDue: " + money(bill.calculateDueAmount())
+                + "\nStatus: " + bill.statusLabel() + "\n\nPayments\n";
+        for (Payment payment : bill.getPayments()) {
+            text += date(payment.getPaymentDate()) + " | " + payment.getMethod()
+                    + " | " + money(payment.getAmount()) + "\nID: " + payment.getID() + "\n";
+        }
+        return text;
     }
 
     private void billDetails(Bill bill) {
@@ -1166,8 +1251,8 @@ public class HelloController {
         TextField amount = form.text("Amount received (BDT)", "payment-amount", bill.calculateDueAmount().toPlainString());
         ComboBox<Payment.Method> method = form.choices("Payment method", "payment-method", Payment.Method.values());
         form.show(() -> {
-            Payment payment = new Payment(UUID.randomUUID().toString(), bill.getID(), amount(amount),
-                    selected(method, "a payment method"));
+            Payment payment = new Payment(hospital.nextRecordID("PAY"), bill.getID(), FormDialog.amount(amount),
+                    FormDialog.selected(method, "a payment method"));
             service.pay(bill, payment);
             save("Payment recorded · Due " + money(bill.calculateDueAmount()));
         });
@@ -1177,7 +1262,7 @@ public class HelloController {
         FormDialog form = form("Apply discount");
         TextField discount = form.text("Total discount (BDT)", "bill-discount", bill.getDiscount().toPlainString());
         form.show(() -> {
-            service.discount(bill, amount(discount));
+            service.discount(bill, FormDialog.amount(discount));
             save("Discount applied · Total " + money(bill.calculateTotal()));
         });
     }
@@ -1213,14 +1298,28 @@ public class HelloController {
                 List.of("Diagnosis", "Allergy", "Clinical note"), s -> s);
         TextArea text = form.notes("Record entry", "clinical-text", "");
         form.show(() -> {
-            String value = entry(required(text, "Record entry"));
-            String kind = nursing ? "Clinical note" : selected(type, "entry type");
+            String value = entry(FormDialog.required(text, "Record entry"));
+            String kind = nursing ? "Clinical note" : FormDialog.selected(type, "entry type");
             service.addEntry(patient, kind, value);
             save("Medical record updated");
         });
     }
 
-    private record ItemFields(TextField name, TextField dosage, TextField frequency, TextField days, TextField instructions) {}
+    private static final class ItemFields {
+        private final TextField name;
+        private final TextField dosage;
+        private final TextField frequency;
+        private final TextField days;
+        private final TextField instructions;
+
+        private ItemFields(TextField name, TextField dosage, TextField frequency, TextField days, TextField instructions) {
+            this.name = name;
+            this.dosage = dosage;
+            this.frequency = frequency;
+            this.days = days;
+            this.instructions = instructions;
+        }
+    }
 
     private ItemFields prescriptionItem(FormDialog form, int item) {
         String id = "rx-" + item;
@@ -1252,13 +1351,13 @@ public class HelloController {
             }
         });
         form.show(() -> {
-            Prescription rx = new Prescription(UUID.randomUUID().toString(), patient, doctor,
-                    required(instructions, "General instructions"));
+            Prescription rx = new Prescription(hospital.nextRecordID("RX"), patient, doctor,
+                    FormDialog.required(instructions, "General instructions"));
             for (int i = 0; i < items.size(); i++) {
                 ItemFields item = items.get(i);
-                rx.addItem(new PrescriptionItem(Integer.toString(i + 1), required(item.name(), "Item name"),
-                        required(item.dosage(), "Recorded dosage"), required(item.frequency(), "Recorded frequency"),
-                        number(item.days(), 1, 3650), required(item.instructions(), "Recorded instructions")));
+                rx.addItem(new PrescriptionItem(Integer.toString(i + 1), FormDialog.required(item.name, "Item name"),
+                        FormDialog.required(item.dosage, "Recorded dosage"), FormDialog.required(item.frequency, "Recorded frequency"),
+                        FormDialog.number(item.days, 1, 3650), FormDialog.required(item.instructions, "Recorded instructions")));
             }
             service.prescribe(patient, rx);
             save("Prescription record saved");
@@ -1267,30 +1366,31 @@ public class HelloController {
 
     private String recordText(Patient patient) {
         MedicalRecord record = service.recordFor(patient);
-        StringBuilder b = new StringBuilder("Patient: ").append(personName(patient))
-                .append("\nLast updated: ").append(date(record.getLastUpdated())).append("\n\n");
-        appendEntries(b, "Allergies", record.getAllergies());
-        appendEntries(b, "Diagnoses", record.getDiagnoses());
-        appendEntries(b, "Clinical and nursing notes", record.getClinicalNotes());
-        b.append("Prescription records\n");
-        if (record.getPrescriptions().isEmpty()) b.append("No entries\n");
+        String text = "Patient: " + personName(patient)
+                + "\nLast updated: " + date(record.getLastUpdated()) + "\n\n";
+        text += entries("Allergies", record.getAllergies());
+        text += entries("Diagnoses", record.getDiagnoses());
+        text += entries("Clinical and nursing notes", record.getClinicalNotes());
+        text += "Prescription records\n";
+        if (record.getPrescriptions().isEmpty()) text += "No entries\n";
         for (Prescription rx : record.getPrescriptions()) {
-            b.append(date(rx.getCreatedAt())).append(" | ").append(rx.getDoctor().getName())
-                    .append("\n").append(rx.getInstructions()).append("\n");
-            for (PrescriptionItem item : rx.getItems())
-                b.append("  ").append(item.getMedicineName()).append(" | ").append(item.getDosage())
-                        .append(" | ").append(item.getFrequency()).append(" | ").append(item.getDurationDays())
-                        .append(" days | ").append(item.getInstructions()).append("\n");
-            b.append("\n");
+            text += date(rx.getCreatedAt()) + " | " + rx.getDoctor().getName()
+                    + "\n" + rx.getInstructions() + "\n";
+            for (PrescriptionItem item : rx.getItems()) {
+                text += "  " + item.getMedicineName() + " | " + item.getDosage()
+                        + " | " + item.getFrequency() + " | " + item.getDurationDays()
+                        + " days | " + item.getInstructions() + "\n";
+            }
+            text += "\n";
         }
-        return b.toString();
+        return text;
     }
 
-    private void appendEntries(StringBuilder text, String name, List<String> values) {
-        text.append(name).append("\n");
-        if (values.isEmpty()) text.append("No entries\n");
-        else for (String value : values) text.append(value).append("\n");
-        text.append("\n");
+    private String entries(String name, List<String> values) {
+        String text = name + "\n";
+        if (values.isEmpty()) text += "No entries\n";
+        for (String value : values) text += value + "\n";
+        return text + "\n";
     }
 
     private VBox recordPanel(Patient patient) {
@@ -1338,7 +1438,7 @@ public class HelloController {
             addInfo(fields, 7, "Employment", staff.getStatus().name());
             addInfo(fields, 8, "Salary", money(staff.getSalary()));
         } else if (current instanceof Patient patient) {
-            addInfo(fields, 5, "Birth date", Objects.toString(patient.getDateOfBirth(), "Unknown"));
+            addInfo(fields, 5, "Birth date", patient.getDateOfBirth() == null ? "Unknown" : patient.getDateOfBirth().toString());
             addInfo(fields, 6, "Blood group", patient.getBloodGroup());
             addInfo(fields, 7, "Emergency contact", patient.getEmergencyContact());
         }
@@ -1348,7 +1448,7 @@ public class HelloController {
             FormDialog form = form("Administrator name");
             TextField name = form.text("Full name", "admin-new-name", current.getName());
             form.show(() -> {
-                current.setName(required(name, "Full name"));
+                current.setName(FormDialog.required(name, "Full name"));
                 save("Administrator name updated");
                 showWorkspace();
                 go("profile");
@@ -1370,7 +1470,7 @@ public class HelloController {
                 ? form.text("Emergency contact", "patient-emergency", p.getEmergencyContact()) : null;
         form.show(() -> {
             ContactValues values = contactValues(contact);
-            String ec = emergency == null ? null : required(emergency, "Emergency contact");
+            String ec = emergency == null ? null : FormDialog.required(emergency, "Emergency contact");
             setContact(current, values);
             if (current instanceof Patient patient) patient.updateEmergencyContact(ec);
             save("Contact details updated");
@@ -1384,7 +1484,7 @@ public class HelloController {
         PasswordField repeat = form.password("Confirm password", "repeat-password");
         form.show(() -> {
             char[] currentPassword = old.getText().toCharArray();
-            char[] next = confirmed(replacement, repeat);
+            char[] next = FormDialog.confirmed(replacement, repeat);
             try {
                 hospital.resetPassword(current.getID(), currentPassword, next);
             } finally {
@@ -1419,9 +1519,9 @@ public class HelloController {
         PasswordField repeat = form.password("Confirm password", "repeat-password");
         form.show("Submit request", () -> {
             ContactValues values = contactValues(contact);
-            char[] pass = confirmed(password, repeat);
+            char[] pass = FormDialog.confirmed(password, repeat);
             try {
-                String id = auth.request(role, required(name, "Name"), values.phone(), values.email(), values.address(),
+                String id = auth.request(role, FormDialog.required(name, "Name"), values.phone, values.email, values.address,
                         detail == null ? "" : detail.getText(), number == null ? "" : number.getText(), pass);
                 file.save(hospital);
                 loginScreen("", "Pending review. Keep your request ID " + id + " to check the status.");
@@ -1432,16 +1532,31 @@ public class HelloController {
     }
 
     private void lookup(boolean tracking) throws IOException {
+        if (tracking && (hospital == null || hospital.needsHospital())) {
+            String nextStep = hospital == null
+                    ? "The first administrator can sign up directly using Request administrator access."
+                    : "The first administrator needs to sign in and add the hospital.";
+            alert(Alert.AlertType.INFORMATION, "Request status", "No requests yet. " + nextStep);
+            return;
+        }
+
         FormDialog form = form(tracking ? "Request status" : "Find my user ID");
-        if (!tracking) form.notice("Use your registered email and current password. For missing or shared emails, contact an administrator.");
+        if (tracking) {
+            form.notice("Enter your staff or administrator request ID (for example, R-1) and the password you chose when applying.");
+        } else form.notice("Use your registered email and current password. For missing or shared emails, contact an administrator.");
         TextField key = form.text(tracking ? "Request ID" : "Email", "lookup-key", "");
         PasswordField password = form.password("Password", "lookup-password");
         form.show(tracking ? "Check status" : "Find ID", () -> {
             char[] pass = password.getText().toCharArray();
             try {
-                if (tracking) loginScreen("", auth.requestStatus(required(key, "Request ID"), pass));
-                else {
-                    String id = auth.recoverID(required(key, "Email"), pass);
+                if (tracking) {
+                    String id = FormDialog.required(key, "Request ID").toUpperCase();
+                    String status = auth.requestStatus(id, pass);
+                    if (status.equals("Pending")) status = "Pending. An administrator needs to review your request.";
+                    if (status.equals("Rejected")) status = "Rejected. Contact the hospital for details.";
+                    loginScreen("", id + " — " + status);
+                } else {
+                    String id = auth.recoverID(FormDialog.required(key, "Email"), pass);
                     loginScreen(id, "Your user ID is " + id);
                 }
             } finally {
@@ -1485,8 +1600,8 @@ public class HelloController {
             char[] proof = password.getText().toCharArray();
             try {
                 if (approve) {
-                    String id = auth.approve(r.getRequestID(), job ? selected(dept, "a department").getID() : "",
-                            job ? required(shift, "Shift") : "", job ? required(salary, "Salary") : "",
+                    String id = auth.approve(r.getRequestID(), job ? FormDialog.selected(dept, "a department").getID() : "",
+                            job ? FormDialog.required(shift, "Shift") : "", job ? FormDialog.required(salary, "Salary") : "",
                             detail == null ? "" : detail.getText(), proof);
                     save("Approved. Login ID " + id);
                 } else {

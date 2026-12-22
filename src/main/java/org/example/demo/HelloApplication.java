@@ -5,7 +5,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 
-import java.nio.file.Path;
+import java.io.File;
 
 public class HelloApplication extends Application {
     public HelloApplication() {}
@@ -22,13 +22,8 @@ public class HelloApplication extends Application {
         stage.setMinWidth(970);
         stage.setMinHeight(640);
         stage.setScene(scene);
-        controller.open(Path.of("data"));
+        controller.open(new File("data"));
         stage.show();
-    }
-
-    @Override
-    public void stop() throws Exception {
-        if (controller != null) controller.close();
     }
 
     public static void main(String[] args) {

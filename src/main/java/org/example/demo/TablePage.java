@@ -9,7 +9,6 @@ import javafx.scene.layout.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Function;
 
 final class TablePage<T> {
@@ -37,11 +36,14 @@ final class TablePage<T> {
         Label total = new Label(items.size() + " records");
         total.getStyleClass().add("muted");
         search.textProperty().addListener((obs, old, value) -> {
-            String query = value.strip().toLowerCase(Locale.ROOT);
-            filtered.setPredicate(item -> fields.stream().anyMatch(f -> {
-                String key = f.apply(item);
-                return key != null && key.toLowerCase(Locale.ROOT).contains(query);
-            }));
+            String query = value.strip().toLowerCase();
+            filtered.setPredicate(item -> {
+                for (Function<T, String> field : fields) {
+                    String key = field.apply(item);
+                    if (key != null && key.toLowerCase().contains(query)) return true;
+                }
+                return false;
+            });
             total.setText(filtered.size() + " records");
         });
         Region gap = new Region();

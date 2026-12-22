@@ -5,12 +5,11 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 import people.*;
 import exceptions.*;
 
 public final class Admission implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private final Patient patient;
     private final Doctor doctor;
@@ -18,11 +17,11 @@ public final class Admission implements ID, Serializable {
     private final LocalDateTime admissionDate;
 
     public Admission(String id, Patient patient, Doctor doctor, Room room, LocalDateTime admissionDate) throws RoomUnavailableException {
-        this.id = text(id, "id");
-        this.patient = Objects.requireNonNull(patient);
-        this.doctor = Objects.requireNonNull(doctor);
-        this.room = Objects.requireNonNull(room);
-        this.admissionDate = Objects.requireNonNull(admissionDate);
+        this.id = Checks.text(id, "id");
+        this.patient = Checks.required(patient);
+        this.doctor = Checks.required(doctor);
+        this.room = Checks.required(room);
+        this.admissionDate = Checks.required(admissionDate);
         if (admissionDate.isAfter(LocalDateTime.now()) || !doctor.isActive())
             throw new IllegalArgumentException("Invalid date or inactive doctor");
         if (!room.isAvailable()) throw new RoomUnavailableException("No beds available");

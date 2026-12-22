@@ -6,38 +6,24 @@ import management.Hospital;
 import people.Administrator;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.file.*;
+import java.io.File;
 import java.util.Arrays;
 import java.util.NoSuchElementException;
 
 public class Main {
     public static void main(String[] args) {
-        Path directory = Path.of("data");
         try {
-            Files.createDirectories(directory);
-            try (FileChannel channel = FileChannel.open(directory.resolve("hospital.lock"),
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 FileLock lock = channel.tryLock()) {
-                if (lock == null) {
-                    System.out.println("Hospital is already open in another application window.");
-                    return;
-                }
-
-                ConsoleInput input = new ConsoleInput();
-                FileSave file = new FileSave(directory.resolve("hospital.bin"));
-                Hospital hospital;
-                try {
-                    hospital = file.load();
-                } catch (NoSuchFileException e) {
-                    if (!file.isFirstSetup()) throw e;
-                    hospital = firstAdminSignup(input, file);
-                    if (hospital == null) return;
-                }
-
-                new HospitalMenu(hospital, file, input).run();
+            System.out.println("Hospital Management System");
+            ConsoleInput input = new ConsoleInput();
+            FileSave file = new FileSave(new File("data", "hospital.bin"));
+            Hospital hospital;
+            if (file.isFirstSetup()) {
+                hospital = firstAdminSignup(input, file);
+                if (hospital == null) return;
+            } else {
+                hospital = file.load();
             }
+            new HospitalMenu(hospital, file, input).run();
         } catch (NoSuchElementException e) {
             System.out.println("\nInput ended. Previously saved changes are kept.");
         } catch (IOException e) {
@@ -47,7 +33,7 @@ public class Main {
     }
 
     private static Hospital firstAdminSignup(ConsoleInput input, FileSave file) throws IOException {
-        System.out.println("Hospital");
+        System.out.println("\nManage appointments, admissions, staff and billing in one workplace");
         while (true) {
             try {
                 int choice = HospitalMenu.accountChoice(input);
@@ -60,7 +46,7 @@ public class Main {
                 if (name.isBlank()) continue;
                 String email = input.text("Email: ");
                 Hospital hospital = new Hospital("H1");
-                Administrator administrator = new Administrator(hospital.nextID(Administrator.class), name);
+                Administrator administrator = new Administrator(hospital.nextID("Administrator"), name);
                 administrator.setEmail(email);
                 char[] password = input.newPassword();
                 try {

@@ -3,23 +3,22 @@ package management;
 import java.io.Serializable;
 import java.util.*;
 import interfaces.ID;
-import static storage.Checks.*;
+import storage.Checks;
 import people.Doctor;
 
 public class Department implements ID, Serializable {
-    private static final long serialVersionUID = 1L;
     private final String id;
     private final String name;
 
     public Department(String id, String name) {
-        this.id = text(id, "id");
-        this.name = text(name, "name");
+        this.id = Checks.text(id, "id");
+        this.name = Checks.text(name, "name");
     }
 
     public String getID() { return id; }
     public String getName() { return name; }
 
-    private final LinkedHashMap<String, Room> rooms = new LinkedHashMap<>();
+    private final ArrayList<Room> rooms = new ArrayList<>();
     private Doctor head;
 
     public void assignHead(Doctor doctor) {
@@ -28,8 +27,14 @@ public class Department implements ID, Serializable {
         head = doctor;
     }
 
-    public Optional<Doctor> getHead() {
-        return Optional.ofNullable(head).filter(d -> d.isActive() && d.getDepartment() == this);
+    public Doctor getHead() {
+        if (head == null || !head.isActive() || head.getDepartment() != this) return null;
+        return head;
+    }
+
+    public String headName() {
+        Doctor doctor = getHead();
+        return doctor == null ? "Unassigned" : doctor.getName();
     }
 
     public void addRoom(Room room) {
@@ -37,13 +42,23 @@ public class Department implements ID, Serializable {
             if (other.getRoomNumber().toLowerCase().equals(room.getRoomNumber().toLowerCase()))
                 throw new IllegalArgumentException("Room number already used in this department");
         }
-        if (rooms.putIfAbsent(room.getID(), room) != null)
+        if (findRoom(room.getID()) != null)
             throw new IllegalArgumentException("Duplicate room");
+        rooms.add(room);
     }
 
-    public Room findRoom(String id) { return rooms.get(id); }
-    public List<Room> getRooms() { return List.copyOf(rooms.values()); }
+    public Room findRoom(String id) {
+        for (Room room : rooms) {
+            if (room.getID().equals(id)) return room;
+        }
+        return null;
+    }
+    public List<Room> getRooms() { return List.copyOf(rooms); }
     public List<Room> getAvailableRooms() {
-        return rooms.values().stream().filter(Room::isAvailable).toList();
+        ArrayList<Room> available = new ArrayList<>();
+        for (Room room : rooms) {
+            if (room.isAvailable()) available.add(room);
+        }
+        return available;
     }
 }

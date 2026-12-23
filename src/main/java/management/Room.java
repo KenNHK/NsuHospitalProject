@@ -9,7 +9,8 @@ import storage.Checks;
 public class Room implements ID, Serializable {
     private final String id;
     private final String roomNumber;
-    private final int capacity;
+    private int capacity;
+    private String customType;
     private BigDecimal dailyCharge;
 
     public Room(String id, String roomNumber, int capacity, BigDecimal dailyCharge) {
@@ -34,10 +35,35 @@ public class Room implements ID, Serializable {
         active = new ArrayList<>();
     }
 
+    public void addBeds(int count) {
+        if (count < 1 || count > 1000 - capacity)
+            throw new IllegalArgumentException("Add at least one bed without exceeding 1000 beds per room");
+        capacity += count;
+    }
+
+    public String getTypeName() {
+        return customType == null ? type.name() : customType;
+    }
+
+    public void setTypeName(String value) {
+        String name = Checks.text(value, "Room type");
+        if (name.equalsIgnoreCase(getTypeName())) return;
+        if (!active.isEmpty()) throw new IllegalStateException("Room type cannot change while occupied");
+        for (Type preset : Type.values()) {
+            if (preset.name().equalsIgnoreCase(name)) {
+                setType(preset);
+                return;
+            }
+        }
+        type = null;
+        customType = name;
+    }
+
     public Type getType() { return type; }
     public void setType(Type value) {
         if (!active.isEmpty()) throw new IllegalStateException("Room is occupied");
         type = Checks.required(value);
+        customType = null;
     }
 
     public void setDailyCharge(BigDecimal rate) { dailyCharge = Checks.money(rate); }

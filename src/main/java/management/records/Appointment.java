@@ -44,7 +44,7 @@ public final class Appointment extends StoreItem {
     public boolean isUpcoming() { return status == Status.SCHEDULED && start.isAfter(LocalDateTime.now()); }
 
     public boolean overlaps(LocalDateTime from, LocalDateTime to) {
-        return status != Status.CANCELLED && start.isBefore(to) && from.isBefore(getEndTime());
+        return status == Status.SCHEDULED && start.isBefore(to) && from.isBefore(getEndTime());
     }
 
     private void validateSlot(LocalDateTime time) throws AppointmentConflictException {
@@ -84,7 +84,6 @@ public final class Appointment extends StoreItem {
 
     public void complete() {
         requireScheduled();
-        if (isUpcoming()) throw new IllegalStateException("Visit has not started");
         status = Status.COMPLETED;
     }
 

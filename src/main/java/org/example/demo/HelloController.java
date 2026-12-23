@@ -55,7 +55,7 @@ public class HelloController {
                 auth = new AuthService(hospital);
                 service = new HospitalService(hospital, auth);
             }
-            loginScreen("", "");
+            landingScreen("");
         } catch (Exception e) {
             VBox error = new VBox(14, label("Unable to open hospital", "title"),
                     label(message(e), "error-text"),
@@ -142,6 +142,123 @@ public class HelloController {
         field.setId(id);
         field.setPromptText(prompt);
         return field;
+    }
+
+    private String pendingPage = "overview";
+
+    private void openService(String target) {
+        if (hospital == null || hospital.needsHospital()) {
+            loginScreen("", "The first administrator must finish hospital setup before you can use this service.");
+            return;
+        }
+        pendingPage = target;
+        loginScreen("", "Sign in or choose Sign up as a patient to continue.");
+    }
+
+    private void landingScreen(String notice) {
+        pendingPage = "overview";
+
+        Label plus = new Label("+");
+        plus.setId("landing-plus");
+        plus.getStyleClass().add("landing-plus");
+
+        String titleText = hospital == null ? "Hospital Management System" : hospital.getName();
+        Label title = label(titleText, "landing-title");
+        title.setAlignment(Pos.CENTER);
+
+        Label subtitle = label("Find a doctor, book a visit or order medicine.", "landing-subtitle");
+        subtitle.setAlignment(Pos.CENTER);
+
+        Label note = label(notice, "landing-subtitle");
+        note.setManaged(!notice.isEmpty());
+        note.setVisible(!notice.isEmpty());
+
+        Button browseBtn = new Button("Browse");
+        browseBtn.setId("landing-browse");
+        browseBtn.getStyleClass().add("landing-secondary-btn");
+        browseBtn.setOnAction(e -> run(() -> browseScreen()));
+
+        Button signInBtn = new Button("Sign in");
+        signInBtn.setId("landing-sign-in");
+        signInBtn.getStyleClass().add("landing-primary-btn");
+        signInBtn.setOnAction(e -> loginScreen("", ""));
+
+        HBox buttons = new HBox(18, browseBtn, signInBtn);
+        buttons.setAlignment(Pos.CENTER);
+
+        VBox center = new VBox(20, plus, title, subtitle, note, buttons);
+        center.setAlignment(Pos.CENTER);
+        center.getStyleClass().add("landing-stage");
+
+        screen.getChildren().setAll(center);
+    }
+
+
+    private void browseScreen() {
+        Label brand = label(hospital == null ? "Hospital" : hospital.getName(), "section-title");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button backBtn = action("Back", "browse-back", () -> landingScreen(""), false);
+        Button signInBtn = action("Sign in", "browse-sign-in", () -> loginScreen("", ""), true);
+        HBox top = new HBox(10, brand, spacer, backBtn, signInBtn);
+        top.setAlignment(Pos.CENTER_LEFT);
+        top.getStyleClass().add("topbar");
+
+        Label heading = label("Browse services", "title");
+        Label hint = label(
+                "Choose a service, then sign in or register as a patient.",
+                "muted");
+        hint.setAlignment(Pos.CENTER);
+
+        VBox doctorsCard = browseOptionCard(
+                "Find a doctor",
+                "View active doctors, specialties and consultation fees.",
+                "Open doctors", "browse-doctors", "doctors");
+
+        VBox medicinesCard = browseOptionCard(
+                "Order medicines",
+                "Check prices and order from the medicine catalogue.",
+                "Open medicines", "browse-medicines", "medicines");
+
+        VBox appointmentCard = browseOptionCard(
+                "Book a visit",
+                "Pick a doctor, date and time for your visit.",
+                "Book visit", "browse-appointment", "appointments");
+
+        HBox cards = new HBox(18, doctorsCard, medicinesCard, appointmentCard);
+        cards.setAlignment(Pos.CENTER);
+
+        VBox content = new VBox(20, heading, hint, cards);
+        content.setAlignment(Pos.CENTER);
+        content.setPadding(new Insets(40));
+
+        BorderPane layout = new BorderPane();
+        layout.setTop(top);
+        layout.setCenter(content);
+        screen.getChildren().setAll(layout);
+    }
+
+
+    private VBox browseOptionCard(String title, String description, String buttonText,
+                                  String buttonId, String targetPage) {
+        Label cardTitle = label(title, "section-title");
+        Label cardCopy = label(description, "muted");
+        cardCopy.setMaxWidth(240);
+
+        Button openBtn = action(buttonText, buttonId, () -> openService(targetPage), true);
+        openBtn.setMaxWidth(Double.MAX_VALUE);
+
+        Region push = new Region();
+        VBox.setVgrow(push, Priority.ALWAYS);
+
+        VBox card = new VBox(12, cardTitle, cardCopy, push, openBtn);
+        card.getStyleClass().add("browse-card");
+        card.setPrefWidth(290);
+        card.setPrefHeight(200);
+        card.setMaxHeight(Region.USE_PREF_SIZE);
+
+        return card;
     }
 
     private void authLayout(VBox card) {
@@ -285,7 +402,8 @@ public class HelloController {
         VBox card = new VBox(10, label(title, "section-title"),
                 label("Sign in", "title"), note, labeled("User ID", field),
                 new VBox(5, label("Password", "field-label"), new HBox(8, password, visible, toggle)),
-                error, login, help, new Separator(), signup, staff, admin, track);
+                error, login, help, new Separator(), signup, staff, admin, track,
+                action("Back to home", "login-home", () -> landingScreen(""), false));
         authLayout(card);
     }
 
@@ -349,6 +467,7 @@ public class HelloController {
             nav(side, "admissions", "Assigned admissions");
         } else if (current instanceof Patient) {
             nav(side, "doctors", "Browse doctors");
+            nav(side, "medicines", "Order medicines");
             nav(side, "appointments", "My appointments");
             nav(side, "admissions", "My admissions");
             nav(side, "records", "My medical record");
@@ -390,7 +509,9 @@ public class HelloController {
         footer.getStyleClass().add("statusbar");
         workspace.setBottom(footer);
         screen.getChildren().setAll(workspace);
-        go("overview");
+        String destination = current instanceof Patient ? pendingPage : "overview";
+        pendingPage = "overview";
+        go(destination);
     }
 
     private void nav(VBox side, String key, String title) {
@@ -426,6 +547,7 @@ public class HelloController {
             case "bills" -> bills();
             case "records" -> records();
             case "doctors" -> doctors();
+            case "medicines" -> medicines();
             case "profile" -> profile();
             default -> throw new IllegalArgumentException("Unknown page");
         }
@@ -488,15 +610,6 @@ public class HelloController {
         if (desk()) page.getChildren().add(label("Available beds excluding maintenance: " + service.freeBeds(), "field-label"));
         if (admin()) page.getChildren().add(action("Export summary (.txt)", "export-summary",
                 () -> exportText(service.reportText(), false), false));
-        VBox quick = new VBox(14, label("Quick access", "section-title"));
-        quick.getStyleClass().add("surface");
-        FlowPane links = new FlowPane(10, 10);
-        for (Button button : navigation) {
-            String key = button.getId().substring(4);
-            if (!key.equals("overview")) links.getChildren().add(action(button.getText(), "quick-" + key, () -> go(key), false));
-        }
-        quick.getChildren().add(links);
-        page.getChildren().add(quick);
         if (desk() || current instanceof Doctor || current instanceof Patient) {
             ArrayList<Appointment> upcoming = new ArrayList<>();
             for (Appointment visit : sortedAppointments()) {
@@ -519,6 +632,7 @@ public class HelloController {
     }
 
     private String departmentName(Staff staff) {
+        if (staff instanceof Receptionist) return "—";
         return staff.getDepartment() == null ? "Unassigned" : staff.getDepartment().getName();
     }
 
@@ -657,7 +771,7 @@ public class HelloController {
         TablePage<Room> table = new TablePage<>("rooms", allRooms(), "Search rooms");
         table.column("ID", Room::getID).column("Room", Room::getRoomNumber)
                 .column("Department", this::departmentOf)
-                .column("Type", r -> r.getType().name())
+                .column("Type", Room::getTypeName)
                 .column("Free beds", r -> r.getAvailableBeds() + "/" + r.getCapacity())
                 .column("Daily rate", r -> money(r.getDailyCharge()))
                 .column("Status", r -> r.isUnderMaintenance() ? "Maintenance" : r.isFull() ? "Full" : "Available");
@@ -676,6 +790,7 @@ public class HelloController {
             page.getChildren().add(1, map);
         }, false));
         if (admin()) table.add(action("Add room", "add-room", this::addRoom, true),
+                action("Delete room", "delete-room", () -> deleteRoom(table.selected()), false),
                 action("Edit room", "edit-room", () -> editRoom(table.selected()), false),
                 action("Maintenance status", "room-maintenance", () -> toggleMaintenance(table.selected()), false));
         page.getChildren().add(table.view);
@@ -688,7 +803,7 @@ public class HelloController {
                 hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
         TextField id = form.text("Room ID", "room-id", "");
         TextField number = form.text("Room number", "room-number", "");
-        ComboBox<Room.Type> type = form.choices("Room type", "room-type", Room.Type.values());
+        ComboBox<String> type = roomTypeField(form);
         TextField beds = form.text("Bed capacity", "room-beds", "1");
         TextField rate = form.text("Daily rate (BDT)", "room-rate", "0");
         form.show(() -> {
@@ -698,7 +813,7 @@ public class HelloController {
             }
             Department target = FormDialog.selected(department, "a department");
             Room room = new Room(key, FormDialog.required(number, "Room number"), FormDialog.number(beds, 1, 1000), FormDialog.amount(rate));
-            room.setType(FormDialog.selected(type, "a room type"));
+            room.setTypeName(FormDialog.required(type.getEditor(), "Room type"));
             target.addRoom(room);
             save("Room added");
         });
@@ -707,15 +822,37 @@ public class HelloController {
     private void editRoom(Room room) throws IOException {
         FormDialog form = form("Edit room " + room.getRoomNumber());
         TextField rate = form.text("Daily rate (BDT)", "room-rate", room.getDailyCharge().toPlainString());
-        ComboBox<Room.Type> type = form.choices("Room type", "room-type", Room.Type.values());
-        type.setValue(room.getType());
+        ComboBox<String> type = roomTypeField(form);
+        type.setValue(room.getTypeName());
+        if (!room.getActiveAdmissions().isEmpty()) type.setDisable(true);
+        form.notice("Current capacity: " + room.getCapacity() + " beds. Occupied: " + room.getActiveAdmissions().size());
+        TextField beds = form.text("Beds to add", "room-extra-beds", "0");
         form.show(() -> {
-            BigDecimal value = FormDialog.amount(rate);
-            Room.Type chosen = FormDialog.selected(type, "a room type");
-            if (chosen != room.getType()) room.setType(chosen);
-            room.setDailyCharge(value);
-            save("Room updated");
+            int count = FormDialog.number(beds, 0, 1000 - room.getCapacity());
+            String name = type.isDisabled() ? room.getTypeName() : FormDialog.required(type.getEditor(), "Room type");
+            service.editRoom(room, name, FormDialog.amount(rate), count);
+            save("Room updated · " + room.getCapacity() + " beds");
         });
+    }
+
+    private ComboBox<String> roomTypeField(FormDialog form) {
+        ComboBox<String> type = form.editableChoice("Room type", "room-type");
+        for (Room.Type preset : Room.Type.values()) type.getItems().add(preset.name());
+        for (Room room : allRooms()) {
+            if (!type.getItems().contains(room.getTypeName())) type.getItems().add(room.getTypeName());
+        }
+        type.setPromptText("Choose or type a room type");
+        return type;
+    }
+
+    private void deleteRoom(Room room) throws IOException {
+        if (!room.getActiveAdmissions().isEmpty())
+            throw new IllegalStateException("Discharge all patients before deleting this room");
+        if (confirm("Delete room", "Delete room " + room.getRoomNumber() + " from " + departmentOf(room)
+                + "? This removes " + room.getCapacity() + " beds.")) {
+            service.deleteRoom(room);
+            save("Room deleted");
+        }
     }
 
     private void toggleMaintenance(Room room) throws IOException {
@@ -791,13 +928,15 @@ public class HelloController {
     }
 
     private void registerStaff(String role) throws IOException {
-        if (hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
+        boolean needsDepartment = !role.equals("Receptionist");
+        if (needsDepartment && hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
         FormDialog form = form("Register " + role.toLowerCase());
         TextField name = form.text("Full name", "staff-name", "");
         TextField detail1 = form.text(role.equals("Doctor") ? "Specialization" : role.equals("Nurse") ? "Qualification" : "Desk number", "staff-detail", "");
         TextField detail2 = role.equals("Doctor") ? form.text("Consultation fee (BDT)", "doctor-fee", "0")
                 : role.equals("Nurse") ? form.text("Registration number", "nurse-registration", "") : null;
-        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
+        ComboBox<Department> department = needsDepartment ? form.choice("Department", "staff-department",
+                hospital.getDepartments(), d -> d.getID() + " · " + d.getName()) : null;
         TextField shift = form.text("Shift", "staff-shift", "Day");
         TextField salary = form.text("Salary (BDT)", "staff-salary", "0");
         Contact contact = contactForm(form, null);
@@ -806,11 +945,11 @@ public class HelloController {
         form.show(() -> {
             String fullName = FormDialog.required(name, "Name");
             Staff staff;
-            Department selected = FormDialog.selected(department, "a department");
+            Department selected = needsDepartment ? FormDialog.selected(department, "a department") : null;
             if (role.equals("Doctor")) staff = new Doctor(hospital.nextID("Doctor", selected), fullName, FormDialog.required(detail1, "Specialization"), FormDialog.amount(detail2));
             else if (role.equals("Nurse")) staff = new Nurse(hospital.nextID("Nurse"), fullName, FormDialog.required(detail1, "Qualification"), FormDialog.required(detail2, "Registration number"));
             else staff = new Receptionist(hospital.nextID("Receptionist"), fullName, FormDialog.required(detail1, "Desk number"));
-            staff.setDepartment(selected);
+            if (needsDepartment) staff.setDepartment(selected);
             staff.setShift(FormDialog.required(shift, "Shift"));
             staff.updateSalary(FormDialog.amount(salary));
             setContact(staff, contactValues(contact));
@@ -821,10 +960,12 @@ public class HelloController {
 
     private void editStaff(Staff staff) throws IOException {
         if (staff instanceof Administrator) throw new IllegalArgumentException("Use My profile to update your administrator account");
+        boolean needsDepartment = !(staff instanceof Receptionist);
         FormDialog form = form("Edit staff " + staff.getName());
         TextField name = form.text("Name", "staff-name", staff.getName());
-        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
-        department.setValue(staff.getDepartment());
+        ComboBox<Department> department = needsDepartment ? form.choice("Department", "staff-department",
+                hospital.getDepartments(), d -> d.getID() + " · " + d.getName()) : null;
+        if (needsDepartment) department.setValue(staff.getDepartment());
         if (staff instanceof Doctor) form.notice("Changing departments keeps the original login ID.");
         TextField shift = form.text("Shift", "staff-shift", staff.getShift());
         TextField salary = form.text("Salary (BDT)", "staff-salary", staff.getSalary().toPlainString());
@@ -834,14 +975,14 @@ public class HelloController {
         Contact contact = contactForm(form, staff);
         form.show(() -> {
             String fullName = FormDialog.required(name, "Name");
-            Department dep = FormDialog.selected(department, "a department");
+            Department dep = needsDepartment ? FormDialog.selected(department, "a department") : null;
             String shiftName = FormDialog.required(shift, "Shift");
             BigDecimal pay = FormDialog.amount(salary);
             ContactValues values = contactValues(contact);
             String details = detail == null ? null : FormDialog.required(detail, "Details");
             BigDecimal consultation = fee == null ? null : FormDialog.amount(fee);
             staff.setName(fullName);
-            staff.setDepartment(dep);
+            if (needsDepartment) staff.setDepartment(dep);
             staff.setShift(shiftName);
             staff.updateSalary(pay);
             setContact(staff, values);
@@ -895,6 +1036,22 @@ public class HelloController {
     private void patients() {
         heading("Patients", "Register patients and maintain contact information.");
         TablePage<Patient> table = patientTable("patients", hospital.getPatients());
+        ComboBox<String> filter = new ComboBox<>();
+        filter.setId("patients-blood-filter");
+        filter.getItems().add("All blood groups");
+        filter.getItems().addAll(bloodGroups());
+        filter.getSelectionModel().selectFirst();
+        filter.setOnAction(event -> {
+            ArrayList<Patient> matches = new ArrayList<>();
+            for (Patient patient : hospital.getPatients()) {
+                if (filter.getSelectionModel().getSelectedIndex() == 0
+                        || filter.getValue().equals(patient.getBloodGroup())) matches.add(patient);
+            }
+            table.setItems(matches);
+        });
+        HBox row = new HBox(10, label("Blood group", "muted"), filter);
+        row.setAlignment(Pos.CENTER_LEFT);
+        table.view.getChildren().add(0, row);
         table.add(action("Register patient", "add-patient", this::registerPatient, true),
                 action("View patient", "view-patient", () -> patientDetails(table.selected()), false),
                 action("Update patient", "edit-patient", () -> editPatient(table.selected()), false));
@@ -913,7 +1070,7 @@ public class HelloController {
     private void registerPatient() throws IOException {
         FormDialog form = form("Register patient");
         TextField name = form.text("Full name", "patient-name", "");
-        TextField birth = form.text("Birth date (yyyy-MM-dd)", "patient-birth", "");
+        DatePicker birth = form.calendar("Birth date", "patient-birth", null, true);
         ComboBox<String> group = form.choice("Blood group", "patient-blood", bloodGroups(), s -> s);
         TextField emergency = form.text("Emergency contact", "patient-emergency", "");
         Contact contact = contactForm(form, null);
@@ -922,7 +1079,7 @@ public class HelloController {
         form.show(() -> {
             Patient patient = new Patient(hospital.nextID("Patient"), FormDialog.required(name, "Patient name"),
                     FormDialog.required(emergency, "Emergency contact"));
-            patient.setDateOfBirth(LocalDate.parse(FormDialog.required(birth, "Birth date")));
+            patient.setDateOfBirth(FormDialog.selectedDate(birth));
             patient.setBloodGroup(FormDialog.selected(group, "a blood group"));
             setContact(patient, contactValues(contact));
             register(patient, password, repeat);
@@ -936,15 +1093,14 @@ public class HelloController {
     private void editPatient(Patient patient) throws IOException {
         FormDialog form = form("Edit patient");
         TextField name = form.text("Full name", "patient-name", patient.getName());
-        TextField birth = form.text("Birth date (yyyy-MM-dd)", "patient-birth",
-                patient.getDateOfBirth() == null ? "" : patient.getDateOfBirth().toString());
+        DatePicker birth = form.calendar("Birth date", "patient-birth", patient.getDateOfBirth(), true);
         ComboBox<String> group = form.choice("Blood group", "patient-blood", bloodGroups(), s -> s);
         group.setValue(patient.getBloodGroup());
         TextField emergency = form.text("Emergency contact", "patient-emergency", patient.getEmergencyContact());
         Contact contact = contactForm(form, patient);
         form.show(() -> {
             String fullName = FormDialog.required(name, "Name");
-            LocalDate date = LocalDate.parse(FormDialog.required(birth, "Birth date"));
+            LocalDate date = FormDialog.selectedDate(birth);
             String blood = FormDialog.selected(group, "blood group");
             String ec = FormDialog.required(emergency, "Emergency contact");
             ContactValues values = contactValues(contact);
@@ -1038,28 +1194,24 @@ public class HelloController {
                 hospital.getPatients(), this::personName) : null;
         ComboBox<Doctor> doctor = fixedDoctor == null ? form.choice("Doctor", "appointment-doctor",
                 activeDoctors(), d -> personName(d) + " · " + d.getSpecialization()) : null;
-        TextField start = form.text("Date and time (yyyy-MM-dd HH:mm)", "appointment-time",
-                LocalDateTime.now().plusDays(1).withHour(10).withMinute(0).format(TIME));
+        DatePicker day = form.calendar("Visit date", "slot-date", LocalDate.now().plusDays(1), false);
+        TextField start = form.text("Time (HH:mm)", "appointment-time", "10:00");
         TextField duration = form.text("Duration (minutes)", "appointment-duration", "30");
         TextArea reason = form.notes("Reason for visit", "appointment-reason", "");
-        TextField day = form.text("Find times (yyyy-MM-dd)", "slot-date", start.getText().substring(0, 10));
         VBox options = form.options();
+        day.getEditor().textProperty().addListener((obs, old, value) -> options.getChildren().clear());
+        duration.textProperty().addListener((obs, old, value) -> options.getChildren().clear());
+        if (doctor != null) doctor.setOnAction(event -> options.getChildren().clear());
         form.button("Find open times", "slot-find", () -> run(() -> {
             options.getChildren().clear();
             Doctor chosen = fixedDoctor == null ? FormDialog.selected(doctor, "a doctor") : fixedDoctor;
             int minutes = FormDialog.number(duration, 5, 240);
-            String date = FormDialog.required(day, "Date");
+            LocalDate date = FormDialog.selectedDate(day);
             options.getChildren().add(label("Doctor availability only • 09:00–17:00 suggestions", "muted"));
             HBox times = new HBox(6);
             for (int i = 540; i + minutes <= 1020; i += 30) {
                 String hour = (i < 600 ? "0" : "") + (i / 60) + (i % 60 == 0 ? ":00" : ":30");
-                String candidate = date + " " + hour;
-                LocalDateTime slot;
-                try {
-                    slot = FormDialog.parseTime(candidate);
-                } catch (DateTimeException e) {
-                    throw new IllegalArgumentException("Enter a real date as yyyy-MM-dd");
-                }
+                LocalDateTime slot = date.atTime(i / 60, i % 60);
                 if (chosen.isAvailable(slot, minutes)) {
                     if (times.getChildren().size() == 4) {
                         options.getChildren().add(times);
@@ -1067,7 +1219,7 @@ public class HelloController {
                     }
                     Button pick = new Button(hour);
                     pick.setOnAction(event -> {
-                        start.setText(candidate);
+                        start.setText(hour);
                         options.getChildren().clear();
                     });
                     times.getChildren().add(pick);
@@ -1079,7 +1231,7 @@ public class HelloController {
         form.show(() -> {
             Patient p = fixedPatient == null ? FormDialog.selected(patient, "a patient") : fixedPatient;
             Doctor d = fixedDoctor == null ? FormDialog.selected(doctor, "a doctor") : fixedDoctor;
-            service.bookAppointment(p, d, FormDialog.time(start), FormDialog.number(duration, 5, 240), FormDialog.required(reason, "Reason"));
+            service.bookAppointment(p, d, FormDialog.time(day, start), FormDialog.number(duration, 5, 240), FormDialog.required(reason, "Reason"));
             save("Appointment booked");
         });
     }
@@ -1092,9 +1244,11 @@ public class HelloController {
     private void reschedule(Appointment appointment) throws IOException {
         checkPatientAppointment(appointment);
         FormDialog form = form("Reschedule appointment");
-        TextField start = form.text("New time (yyyy-MM-dd HH:mm)", "appointment-time", date(appointment.getStart()));
+        DatePicker day = form.calendar("New date", "slot-date", appointment.getStart().toLocalDate(), false);
+        TextField start = form.text("New time (HH:mm)", "appointment-time",
+                appointment.getStart().format(DateTimeFormatter.ofPattern("HH:mm")));
         form.show(() -> {
-            service.reschedule(appointment, FormDialog.time(start));
+            service.reschedule(appointment, FormDialog.time(day, start));
             save("Appointment rescheduled");
         });
     }
@@ -1108,7 +1262,11 @@ public class HelloController {
     }
 
     private void completeAppointment(Appointment appointment) throws Exception {
-        if (confirm("Complete appointment", "Complete this appointment and create the consultation bill?")) {
+        String question = appointment.isUpcoming()
+                ? "Complete the visit for " + appointment.getPatient().getName() + " before its scheduled time ("
+                    + date(appointment.getStart()) + ")? This frees the slot and creates a consultation bill."
+                : "Complete this appointment and create the consultation bill?";
+        if (confirm("Complete appointment", question)) {
             Bill bill = service.completeAppointment(appointment);
             save("Appointment completed · Bill " + money(bill.calculateTotal()));
         }
@@ -1223,10 +1381,43 @@ public class HelloController {
         });
     }
 
+    private void medicines() {
+        heading("Order medicines", "Select an item to see the total before placing your order.");
+        TablePage<String> table = new TablePage<>("medicines", service.availableMedicines(), "Search medicines");
+        table.column("Medicine", name -> name)
+                .column("Unit price", name -> money(service.medicinePrice(name)));
+        table.add(action("Order medicine", "order-medicine", () -> orderMedicine(table.selected()), true));
+        page.getChildren().add(table.view);
+    }
+
+    private void orderMedicine(String name) throws IOException {
+        BigDecimal price = service.medicinePrice(name);
+        FormDialog form = form(name);
+        form.notice("Unit price " + money(price));
+        TextField quantity = form.text("Quantity (1–100)", "medicine-quantity", "1");
+        Label total = label("Total " + money(price), "section-title");
+        form.options().getChildren().add(total);
+        quantity.textProperty().addListener((obs, old, value) -> {
+            try {
+                int count = FormDialog.number(quantity, 1, 100);
+                total.setText("Total " + money(price.multiply(BigDecimal.valueOf(count))));
+            } catch (IllegalArgumentException error) {
+                total.setText("Enter a whole number from 1 to 100.");
+            }
+        });
+        form.show("Place order", () -> {
+            int count = FormDialog.number(quantity, 1, 100);
+            Bill bill = service.orderMedicine(name, count);
+            save("Order " + bill.getID() + " placed. Amount due " + money(bill.calculateDueAmount()));
+            go("bills");
+        });
+    }
+
     private void bills() {
         heading("Billing & payments", desk() ? "View bills, apply discounts and record payments received." : "View your bills and payment history.");
         TablePage<Bill> table = new TablePage<>("bills", visibleBills(), "Search bills or patients");
         table.column("Patient", b -> b.getPatient().getName())
+                .column("Bill", Bill::getID)
                 .column("Issued", b -> date(b.getIssuedAt()))
                 .column("Total", b -> money(b.calculateTotal()))
                 .column("Paid", b -> money(b.calculatePaidAmount()))
@@ -1253,7 +1444,8 @@ public class HelloController {
                 + "\nIssued: " + date(bill.getIssuedAt())
                 + "\n\nConsultation: " + money(bill.getConsultationCharge())
                 + "\nRoom: " + money(bill.getRoomCharge())
-                + "\nOther charges: " + money(bill.getOtherCharges())
+                + (bill.getOrderDetails().isEmpty() ? "\nOther charges: " : "\n" + bill.getOrderDetails() + ": ")
+                + money(bill.getOtherCharges())
                 + "\nDiscount: " + money(bill.getDiscount())
                 + "\nTotal: " + money(bill.calculateTotal())
                 + "\nPaid: " + money(bill.calculatePaidAmount())
@@ -1460,7 +1652,8 @@ public class HelloController {
         addInfo(fields, 3, "Email", current.getEmail());
         addInfo(fields, 4, "Address", current.getAddress());
         if (current instanceof Staff staff) {
-            addInfo(fields, 5, "Department", departmentName(staff));
+            if (staff instanceof Receptionist receptionist) addInfo(fields, 5, "Desk", receptionist.getDeskNumber());
+            else addInfo(fields, 5, "Department", departmentName(staff));
             addInfo(fields, 6, "Shift", staff.getShift());
             addInfo(fields, 7, "Employment", staff.getStatus().name());
             addInfo(fields, 8, "Salary", money(staff.getSalary()));
@@ -1612,12 +1805,13 @@ public class HelloController {
 
     private void review(AccountRequest r, boolean approve) throws IOException {
         boolean job = approve && !r.getRole().equals("Administrator");
-        if (job && hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first.");
+        boolean needsDepartment = job && !r.getRole().equals("Receptionist");
+        if (needsDepartment && hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first.");
         String decision = approve ? "Approve" : "Reject";
         FormDialog form = form(decision + " " + r.getRole() + " request");
         form.notice(r.summary());
         if (approve) form.notice("Approve only after checking identity, qualifications and authorization for this role.");
-        ComboBox<Department> dept = job ? form.choice("Department", "review-dept", hospital.getDepartments(), d -> d.getID() + " · " + d.getName()) : null;
+        ComboBox<Department> dept = needsDepartment ? form.choice("Department", "review-dept", hospital.getDepartments(), d -> d.getID() + " · " + d.getName()) : null;
         TextField shift = job ? form.text("Shift", "review-shift", "") : null;
         TextField salary = job ? form.text("Salary", "review-salary", "") : null;
         TextField detail = job && !r.getRole().equals("Nurse")
@@ -1627,7 +1821,7 @@ public class HelloController {
             char[] proof = password.getText().toCharArray();
             try {
                 if (approve) {
-                    String id = auth.approve(r.getRequestID(), job ? FormDialog.selected(dept, "a department").getID() : "",
+                    String id = auth.approve(r.getRequestID(), needsDepartment ? FormDialog.selected(dept, "a department").getID() : "",
                             job ? FormDialog.required(shift, "Shift") : "", job ? FormDialog.required(salary, "Salary") : "",
                             detail == null ? "" : detail.getText(), proof);
                     save("Approved. Login ID " + id);

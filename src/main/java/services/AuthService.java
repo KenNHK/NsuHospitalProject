@@ -100,14 +100,14 @@ public final class AuthService {
         if (role.equals("Administrator")) {
             staff = new Administrator(hospital.nextID("Administrator"), name);
         } else {
-            if (hospital.findDepartment(departmentID) == null)
+            if (!role.equals("Receptionist") && hospital.findDepartment(departmentID) == null)
                 throw new IllegalArgumentException("Select an existing department");
             if (role.equals("Doctor"))
                 staff = new Doctor(hospital.nextID("Doctor", hospital.findDepartment(departmentID)), name, request.getSpecialty(), storage.Checks.parseMoney(jobDetail));
             else if (role.equals("Nurse"))
                 staff = new Nurse(hospital.nextID("Nurse"), name, request.getSpecialty(), request.getRegistration());
             else staff = new Receptionist(hospital.nextID("Receptionist"), name, jobDetail);
-            staff.setDepartment(hospital.findDepartment(departmentID));
+            if (!(staff instanceof Receptionist)) staff.setDepartment(hospital.findDepartment(departmentID));
             staff.setShift(shift);
             staff.updateSalary(storage.Checks.parseMoney(salary));
         }

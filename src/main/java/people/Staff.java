@@ -23,7 +23,16 @@ public abstract class Staff extends Person {
     public void updateSalary(BigDecimal value) { salary = Checks.money(value); }
     public LocalDate getJoiningDate() { return joiningDate; }
     public Department getDepartment() { return department; }
-    public void setDepartment(Department value) { department = Checks.required(value); }
+    public void setDepartment(Department value) {
+        if (this instanceof Receptionist) throw new IllegalArgumentException("Receptionists work across departments");
+        department = Checks.required(value);
+    }
+
+    private void readObject(java.io.ObjectInputStream input) throws java.io.IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (this instanceof Receptionist) department = null;
+    }
+
     public String getShift() { return shift; }
     public void setShift(String value) { shift = Checks.text(value, "shift"); }
     public EmploymentStatus getStatus() { return status; }

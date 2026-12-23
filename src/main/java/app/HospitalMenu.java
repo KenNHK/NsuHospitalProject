@@ -297,7 +297,7 @@ final class HospitalMenu {
     }
 
     private void addDepartment() throws HospitalException, IOException {
-        Department department = new Department(input.text("Department ID: "), input.text("Department name: "));
+        Department department = new Department(input.text("Department ID (00-99): "), input.text("Department name: "));
         hospital.addDepartment(department);
         saved("Department added");
     }
@@ -319,9 +319,10 @@ final class HospitalMenu {
         if (hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
         int role = input.number("1. Doctor  2. Nurse  3. Receptionist: ", 1, 3);
         String name = input.text("Name: ");
+        Department department = selectDepartment();
         Staff staff;
         if (role == 1) {
-            staff = new Doctor(hospital.nextID("Doctor"), name, input.text("Specialization: "),
+            staff = new Doctor(hospital.nextID("Doctor", department), name, input.text("Specialization: "),
                     input.money("Consultation fee (BDT): "));
         } else if (role == 2) {
             staff = new Nurse(hospital.nextID("Nurse"), name, input.text("Qualification: "),
@@ -329,7 +330,7 @@ final class HospitalMenu {
         } else {
             staff = new Receptionist(hospital.nextID("Receptionist"), name, input.text("Desk number: "));
         }
-        staff.setDepartment(selectDepartment());
+        staff.setDepartment(department);
         staff.setShift(input.text("Shift: "));
         staff.updateSalary(input.money("Salary (BDT): "));
         editContact(staff);
@@ -400,13 +401,13 @@ final class HospitalMenu {
         staff.setDepartment(department);
         staff.setShift(shift);
         staff.updateSalary(salary);
-        saved("Staff details updated");
+        saved("Staff details updated. Login ID unchanged: " + staff.getID());
     }
 
     private void changeStaffStatus() throws IOException {
         ArrayList<Staff> choices = new ArrayList<>();
         for (Staff member : hospital.getStaffMembers()) {
-            if (member != auth.user() && !member.getID().equals("40001")) choices.add(member);
+            if (member != auth.user() && !hospital.isFounder(member)) choices.add(member);
         }
         Staff staff = choose("Staff", choices);
         service.changeStaffStatus(staff, input.chooseEnum("Employment status", EmploymentStatus.values()));

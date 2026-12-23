@@ -12,7 +12,17 @@ public class Department implements ID, Serializable {
 
     public Department(String id, String name) {
         this.id = Checks.text(id, "id");
+        if (!hasNumericCode())
+            throw new IllegalArgumentException("Enter a two-digit department ID from 00 to 99");
         this.name = Checks.text(name, "name");
+    }
+
+    boolean hasNumericCode() {
+        if (id.length() != 2) return false;
+        for (int i = 0; i < id.length(); i++) {
+            if (id.charAt(i) < '0' || id.charAt(i) > '9') return false;
+        }
+        return true;
     }
 
     public String getID() { return id; }

@@ -100,7 +100,7 @@ public final class HospitalService {
         auth.requireAdministrator();
         requireRegistered(staff);
         if (status != EmploymentStatus.ACTIVE) {
-            if (staff == auth.user() || staff.getID().equals("40001"))
+            if (staff == auth.user() || hospital.isFounder(staff))
                 throw new IllegalArgumentException("Your account and the founding administrator must stay active");
             if (staff instanceof Doctor doctor) {
                 for (Appointment visit : doctor.getAppointments()) {

@@ -16,12 +16,14 @@ final class TablePage<T> {
     final TableView<T> table = new TableView<>();
     final FlowPane actions = new FlowPane(9, 9);
     private final List<Function<T, String>> fields = new ArrayList<>();
+    private final javafx.collections.ObservableList<T> rows;
     private final FilteredList<T> filtered;
 
     TablePage(String id, List<T> items, String searchPrompt) {
         view.getStyleClass().add("surface");
         table.setId(id + "-table");
-        filtered = new FilteredList<>(FXCollections.observableArrayList(items));
+        rows = FXCollections.observableArrayList(items);
+        filtered = new FilteredList<>(rows);
         table.setItems(filtered);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setPlaceholder(new Label("No records to display"));
@@ -35,6 +37,8 @@ final class TablePage<T> {
         search.setPrefWidth(255);
         Label total = new Label(items.size() + " records");
         total.getStyleClass().add("muted");
+        total.setId(id + "-count");
+        total.textProperty().bind(javafx.beans.binding.Bindings.size(filtered).asString("%d records"));
         search.textProperty().addListener((obs, old, value) -> {
             String query = value.strip().toLowerCase();
             filtered.setPredicate(item -> {
@@ -44,7 +48,6 @@ final class TablePage<T> {
                 }
                 return false;
             });
-            total.setText(filtered.size() + " records");
         });
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
@@ -61,6 +64,11 @@ final class TablePage<T> {
         column.setMinWidth(80);
         table.getColumns().add(column);
         return this;
+    }
+
+    void setItems(List<T> items) {
+        table.getSelectionModel().clearSelection();
+        rows.setAll(items);
     }
 
     T selected() {

@@ -103,7 +103,7 @@ public final class AuthService {
             if (hospital.findDepartment(departmentID) == null)
                 throw new IllegalArgumentException("Select an existing department");
             if (role.equals("Doctor"))
-                staff = new Doctor(hospital.nextID("Doctor"), name, request.getSpecialty(), storage.Checks.parseMoney(jobDetail));
+                staff = new Doctor(hospital.nextID("Doctor", hospital.findDepartment(departmentID)), name, request.getSpecialty(), storage.Checks.parseMoney(jobDetail));
             else if (role.equals("Nurse"))
                 staff = new Nurse(hospital.nextID("Nurse"), name, request.getSpecialty(), request.getRegistration());
             else staff = new Receptionist(hospital.nextID("Receptionist"), name, jobDetail);

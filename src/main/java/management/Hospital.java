@@ -50,22 +50,48 @@ public class Hospital implements ID, Serializable {
     }
 
     public String nextID(String role) {
-        int prefix;
-        if (role.equals("Doctor")) prefix = 1;
-        else if (role.equals("Nurse")) prefix = 2;
-        else if (role.equals("Receptionist")) prefix = 3;
-        else if (role.equals("Administrator")) prefix = 4;
-        else if (role.equals("Patient")) prefix = 5;
-        else throw new IllegalArgumentException("Unknown role");
-        for (int i = 1; i < 10000; i++) {
-            String candidate = String.valueOf(prefix * 10000 + i);
-            if (findPerson(candidate) == null) return candidate;
+        if (role.equals("Nurse")) return availableID("2", 4);
+        if (role.equals("Receptionist")) return availableID("3", 4);
+        if (role.equals("Administrator")) return availableID("0", 4);
+        if (role.equals("Patient")) return availableID("5", 4);
+        if (role.equals("Doctor")) throw new IllegalArgumentException("Choose a department for the doctor");
+        throw new IllegalArgumentException("Unknown role");
+    }
+
+    public String nextID(String role, Department department) {
+        if (!role.equals("Doctor")) return nextID(role);
+        if (department == null || findDepartment(department.getID()) != department)
+            throw new IllegalArgumentException("Select a registered department");
+        if (!department.hasNumericCode()) return availableID("1", 4);
+        return availableID("1" + department.getID(), 2);
+    }
+
+    private String availableID(String prefix, int digits) {
+        int limit = digits == 2 ? 99 : 9999;
+        boolean[] used = new boolean[limit + 1];
+        for (Person person : people) {
+            String id = person.getID();
+            if (id.startsWith(prefix)) {
+                int number = Integer.parseInt(id.substring(prefix.length()));
+                used[number] = true;
+            }
         }
-        throw new IllegalStateException("ID range exhausted");
+        for (int number = 1; number <= limit; number++) {
+            if (!used[number]) {
+                String suffix = String.valueOf(number);
+                while (suffix.length() < digits) suffix = "0" + suffix;
+                return prefix + suffix;
+            }
+        }
+        throw new IllegalStateException("No more IDs available for prefix " + prefix);
+    }
+
+    public boolean isFounder(Staff member) {
+        return !people.isEmpty() && people.get(0) == member;
     }
 
     public void initialize(Administrator first, char[] password) throws HospitalException {
-        if (!people.isEmpty() || !first.getID().equals("40001"))
+        if (!people.isEmpty() || !first.getID().equals("00001"))
             throw new IllegalStateException("Setup has already finished");
         store(first, password);
     }
@@ -93,7 +119,7 @@ public class Hospital implements ID, Serializable {
             if (!(person instanceof Doctor || person instanceof Nurse || person instanceof Receptionist))
                 throw new IllegalArgumentException("Additional administrators require an approved request");
             String expected;
-            if (person instanceof Doctor) expected = nextID("Doctor");
+            if (person instanceof Doctor doctor) expected = nextID("Doctor", doctor.getDepartment());
             else if (person instanceof Nurse) expected = nextID("Nurse");
             else expected = nextID("Receptionist");
             if (!expected.equals(person.getID())) throw new IllegalArgumentException("Invalid staff ID");
@@ -278,7 +304,7 @@ public class Hospital implements ID, Serializable {
             checkStaffIdentity(staff.getEmail(), staff.getPhoneNumber(), request.getRegistration());
             assigned = staff.getID();
             String expected;
-            if (staff instanceof Doctor) expected = nextID("Doctor");
+            if (staff instanceof Doctor) expected = nextID("Doctor", staff.getDepartment());
             else if (staff instanceof Receptionist) expected = nextID("Receptionist");
             else if (staff instanceof Nurse) expected = nextID("Nurse");
             else expected = nextID("Administrator");

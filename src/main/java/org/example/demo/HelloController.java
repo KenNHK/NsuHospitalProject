@@ -630,7 +630,7 @@ public class HelloController {
 
     private void addDepartment() throws IOException {
         FormDialog form = form("Add department");
-        TextField id = form.text("Department ID", "department-id", "");
+        TextField id = form.text("Department ID (00–99)", "department-id", "");
         TextField name = form.text("Department name", "department-name", "");
         form.show(() -> {
             hospital.addDepartment(new Department(FormDialog.required(id, "Department ID"), FormDialog.required(name, "Department name")));
@@ -685,7 +685,7 @@ public class HelloController {
         if (hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
         FormDialog form = form("Add room");
         ComboBox<Department> department = form.choice("Department", "room-department",
-                hospital.getDepartments(), Department::getName);
+                hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
         TextField id = form.text("Room ID", "room-id", "");
         TextField number = form.text("Room number", "room-number", "");
         ComboBox<Room.Type> type = form.choices("Room type", "room-type", Room.Type.values());
@@ -797,7 +797,7 @@ public class HelloController {
         TextField detail1 = form.text(role.equals("Doctor") ? "Specialization" : role.equals("Nurse") ? "Qualification" : "Desk number", "staff-detail", "");
         TextField detail2 = role.equals("Doctor") ? form.text("Consultation fee (BDT)", "doctor-fee", "0")
                 : role.equals("Nurse") ? form.text("Registration number", "nurse-registration", "") : null;
-        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), Department::getName);
+        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
         TextField shift = form.text("Shift", "staff-shift", "Day");
         TextField salary = form.text("Salary (BDT)", "staff-salary", "0");
         Contact contact = contactForm(form, null);
@@ -806,10 +806,11 @@ public class HelloController {
         form.show(() -> {
             String fullName = FormDialog.required(name, "Name");
             Staff staff;
-            if (role.equals("Doctor")) staff = new Doctor(hospital.nextID("Doctor"), fullName, FormDialog.required(detail1, "Specialization"), FormDialog.amount(detail2));
+            Department selected = FormDialog.selected(department, "a department");
+            if (role.equals("Doctor")) staff = new Doctor(hospital.nextID("Doctor", selected), fullName, FormDialog.required(detail1, "Specialization"), FormDialog.amount(detail2));
             else if (role.equals("Nurse")) staff = new Nurse(hospital.nextID("Nurse"), fullName, FormDialog.required(detail1, "Qualification"), FormDialog.required(detail2, "Registration number"));
             else staff = new Receptionist(hospital.nextID("Receptionist"), fullName, FormDialog.required(detail1, "Desk number"));
-            staff.setDepartment(FormDialog.selected(department, "a department"));
+            staff.setDepartment(selected);
             staff.setShift(FormDialog.required(shift, "Shift"));
             staff.updateSalary(FormDialog.amount(salary));
             setContact(staff, contactValues(contact));
@@ -822,8 +823,9 @@ public class HelloController {
         if (staff instanceof Administrator) throw new IllegalArgumentException("Use My profile to update your administrator account");
         FormDialog form = form("Edit staff " + staff.getName());
         TextField name = form.text("Name", "staff-name", staff.getName());
-        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), Department::getName);
+        ComboBox<Department> department = form.choice("Department", "staff-department", hospital.getDepartments(), d -> d.getID() + " · " + d.getName());
         department.setValue(staff.getDepartment());
+        if (staff instanceof Doctor) form.notice("Changing departments keeps the original login ID.");
         TextField shift = form.text("Shift", "staff-shift", staff.getShift());
         TextField salary = form.text("Salary (BDT)", "staff-salary", staff.getSalary().toPlainString());
         TextField detail = staff instanceof Doctor d ? form.text("Specialization", "staff-detail", d.getSpecialization())
@@ -852,7 +854,7 @@ public class HelloController {
     }
 
     private void staffStatus(Staff staff) throws IOException {
-        if (staff == current || staff.getID().equals("40001"))
+        if (staff == current || hospital.isFounder(staff))
             throw new IllegalArgumentException("Your account and the founding administrator must stay active");
         FormDialog form = form("Employment status");
         ComboBox<EmploymentStatus> choice = form.choices("Status", "employment-status", EmploymentStatus.values());
@@ -970,6 +972,31 @@ public class HelloController {
         table.column("ID", Doctor::getID).column("Name", Doctor::getName)
                 .column("Specialization", Doctor::getSpecialization)
                 .column("Department", this::departmentName).column("Fee", d -> money(d.getConsultationFee()));
+        ComboBox<String> filter = new ComboBox<>();
+        filter.setId("doctor-department-filter");
+        filter.getItems().add("All departments");
+        List<Department> departments = hospital.getDepartments();
+        for (Department department : departments) {
+            filter.getItems().add(department.getID() + " · " + department.getName());
+        }
+        filter.getSelectionModel().selectFirst();
+        filter.setOnAction(event -> {
+            int index = filter.getSelectionModel().getSelectedIndex();
+            if (index <= 0) {
+                table.setItems(activeDoctors());
+                return;
+            }
+            String id = departments.get(index - 1).getID();
+            ArrayList<Doctor> matches = new ArrayList<>();
+            for (Doctor doctor : activeDoctors()) {
+                Department department = doctor.getDepartment();
+                if (department != null && department.getID().equals(id)) matches.add(doctor);
+            }
+            table.setItems(matches);
+        });
+        HBox filterRow = new HBox(10, label("Department", "muted"), filter);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
+        table.view.getChildren().add(0, filterRow);
         if (current instanceof Patient patient)
             table.add(action("Book appointment", "book-doctor", () -> bookAppointment(patient, table.selected()), true));
         page.getChildren().add(table.view);
@@ -1590,7 +1617,7 @@ public class HelloController {
         FormDialog form = form(decision + " " + r.getRole() + " request");
         form.notice(r.summary());
         if (approve) form.notice("Approve only after checking identity, qualifications and authorization for this role.");
-        ComboBox<Department> dept = job ? form.choice("Department", "review-dept", hospital.getDepartments(), Department::getName) : null;
+        ComboBox<Department> dept = job ? form.choice("Department", "review-dept", hospital.getDepartments(), d -> d.getID() + " · " + d.getName()) : null;
         TextField shift = job ? form.text("Shift", "review-shift", "") : null;
         TextField salary = job ? form.text("Salary", "review-salary", "") : null;
         TextField detail = job && !r.getRole().equals("Nurse")

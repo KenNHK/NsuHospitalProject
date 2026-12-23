@@ -11,6 +11,17 @@ import exceptions.InvalidPaymentException;
 
 public class Bill implements ID, Serializable {
     private final String id;
+    private String orderDetails;
+
+    public Bill(String id, Patient patient, String details, BigDecimal total) {
+        this(id, patient, BigDecimal.ZERO, BigDecimal.ZERO, total);
+        orderDetails = Checks.text(details, "Order details");
+    }
+
+    public String getOrderDetails() {
+        return orderDetails == null ? "" : orderDetails;
+    }
+
     private final Patient patient;
     private final BigDecimal consultationCharge;
     private final BigDecimal roomCharge;

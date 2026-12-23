@@ -139,7 +139,7 @@ final class HospitalMenu {
                 System.out.println("6. Change employment status");
                 System.out.println("7. Assign department head");
                 System.out.println("8. View departments and rooms");
-                System.out.println("9. Update room charge or maintenance status");
+                System.out.println("9. Edit or delete a room");
                 System.out.println("10. Change doctor's consultation fee");
                 System.out.println("11. Reset a user's forgotten password");
                 System.out.println("12. Hospital report");
@@ -310,16 +310,22 @@ final class HospitalMenu {
         }
         Room room = new Room(id, input.text("Room number: "), input.number("Number of beds: ", 1, 1000),
                 input.money("Daily room rate (BDT): "));
-        room.setType(input.chooseEnum("Room types", Room.Type.values()));
+        Room.Type[] types = Room.Type.values();
+        for (int i = 0; i < types.length; i++) System.out.println((i + 1) + ". " + types[i]);
+        System.out.println((types.length + 1) + ". Custom type");
+        int choice = input.number("Room type (0 to cancel): ", 0, types.length + 1);
+        if (choice == 0) return;
+        if (choice > types.length) room.setTypeName(input.text("Room type name: "));
+        else room.setType(types[choice - 1]);
         department.addRoom(room);
         saved("Room added");
     }
 
     private void registerStaff() throws HospitalException, IOException {
-        if (hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
         int role = input.number("1. Doctor  2. Nurse  3. Receptionist: ", 1, 3);
+        if (role != 3 && hospital.getDepartments().isEmpty()) throw new IllegalStateException("Add a department first");
         String name = input.text("Name: ");
-        Department department = selectDepartment();
+        Department department = role == 3 ? null : selectDepartment();
         Staff staff;
         if (role == 1) {
             staff = new Doctor(hospital.nextID("Doctor", department), name, input.text("Specialization: "),
@@ -330,7 +336,7 @@ final class HospitalMenu {
         } else {
             staff = new Receptionist(hospital.nextID("Receptionist"), name, input.text("Desk number: "));
         }
-        staff.setDepartment(department);
+        if (department != null) staff.setDepartment(department);
         staff.setShift(input.text("Shift: "));
         staff.updateSalary(input.money("Salary (BDT): "));
         editContact(staff);
@@ -395,10 +401,10 @@ final class HospitalMenu {
 
     private void updateStaff() throws IOException {
         Staff staff = selectStaff();
-        Department department = selectDepartment();
+        Department department = staff instanceof Receptionist ? null : selectDepartment();
         String shift = input.text("Shift: ");
         BigDecimal salary = input.money("Salary (BDT): ");
-        staff.setDepartment(department);
+        if (department != null) staff.setDepartment(department);
         staff.setShift(shift);
         staff.updateSalary(salary);
         saved("Staff details updated. Login ID unchanged: " + staff.getID());
@@ -427,9 +433,19 @@ final class HospitalMenu {
 
     private void updateRoom() throws IOException {
         Room room = selectRoom(false);
-        int option = input.number("1. Daily charge  2. Maintenance status: ", 1, 2);
-        if (option == 1) room.setDailyCharge(input.money("New daily rate (BDT): "));
-        else room.setUnderMaintenance(input.number("1. Under maintenance  2. Available: ", 1, 2) == 1);
+        int option = input.number("1. Rate  2. Maintenance  3. Add beds  4. Room type  5. Delete: ", 1, 5);
+        switch (option) {
+            case 1 -> room.setDailyCharge(input.money("New daily rate (BDT): "));
+            case 2 -> room.setUnderMaintenance(input.number("1. Under maintenance  2. Available: ", 1, 2) == 1);
+            case 3 -> service.editRoom(room, room.getTypeName(), room.getDailyCharge(), input.number("Beds to add: ", 1, 1000));
+            case 4 -> service.editRoom(room, input.text("Room type: "), room.getDailyCharge(), 0);
+            case 5 -> {
+                if (input.number("Delete room " + room.getRoomNumber() + "? 1 Yes, 0 Cancel: ", 0, 1) == 0) return;
+                service.deleteRoom(room);
+                saved("Room deleted");
+                return;
+            }
+        }
         saved("Room updated");
     }
 
@@ -537,6 +553,7 @@ final class HospitalMenu {
         System.out.println("\n" + bill.getID() + " | " + bill.getPatient().getName() + " | " + bill.statusLabel());
         System.out.println("Consultation: BDT " + bill.getConsultationCharge());
         System.out.println("Room: BDT " + bill.getRoomCharge());
+        if (!bill.getOrderDetails().isEmpty()) System.out.println(bill.getOrderDetails());
         System.out.println("Other charges: BDT " + bill.getOtherCharges());
         System.out.println("Discount: BDT " + bill.getDiscount());
         System.out.println("Total: BDT " + bill.calculateTotal() + " | Paid: BDT " + bill.calculatePaidAmount()
@@ -629,7 +646,8 @@ final class HospitalMenu {
             System.out.println("Registered: " + patient.getRegistrationDate() + " | Admitted: " + patient.isAdmitted());
         }
         if (person instanceof Staff staff) {
-            System.out.println("Department: " + departmentName(staff) + " | Shift: " + staff.getShift()
+            String location = staff instanceof Receptionist r ? "Desk: " + r.getDeskNumber() : "Department: " + departmentName(staff);
+            System.out.println(location + " | Shift: " + staff.getShift()
                     + " | Status: " + staff.getStatus() + " | Salary: BDT " + staff.getSalary());
         }
     }
@@ -677,6 +695,7 @@ final class HospitalMenu {
     }
 
     private String departmentName(Staff staff) {
+        if (staff instanceof Receptionist) return "—";
         return staff.getDepartment() == null ? "Unassigned" : staff.getDepartment().getName();
     }
 
@@ -690,7 +709,7 @@ final class HospitalMenu {
     }
 
     private String roomLabel(Room room) {
-        return room.getID() + " | " + room.getRoomNumber() + " | " + room.getType() + " | "
+        return room.getID() + " | " + room.getRoomNumber() + " | " + room.getTypeName() + " | "
                 + room.getAvailableBeds() + "/" + room.getCapacity() + " beds | BDT " + room.getDailyCharge()
                 + (room.isUnderMaintenance() ? " | Maintenance" : "");
     }
@@ -825,7 +844,7 @@ final class HospitalMenu {
         String salary = "";
         String detail = "";
         if (!request.getRole().equals("Administrator")) {
-            department = selectDepartment().getID();
+            if (!request.getRole().equals("Receptionist")) department = selectDepartment().getID();
             shift = input.text("Shift: ");
             salary = input.text("Salary: ");
             if (request.getRole().equals("Doctor")) detail = input.text("Fee: ");

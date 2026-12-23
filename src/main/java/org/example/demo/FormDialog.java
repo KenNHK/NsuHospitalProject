@@ -11,6 +11,8 @@ import javafx.util.StringConverter;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
@@ -116,6 +118,13 @@ final class FormDialog {
         return field;
     }
 
+    ComboBox<String> editableChoice(String label, String id) {
+        ComboBox<String> box = new ComboBox<>();
+        box.setEditable(true);
+        add(label, box, id);
+        return box;
+    }
+
     <T> ComboBox<T> choice(String label, String id, List<T> values, Function<T, String> display) {
         ComboBox<T> combo = new ComboBox<>(FXCollections.observableArrayList(values));
         combo.setPromptText("Select " + label.toLowerCase());
@@ -165,14 +174,33 @@ final class FormDialog {
         return value;
     }
 
-    static LocalDateTime time(TextField field) {
-        return parseTime(required(field, "Appointment time"));
+    DatePicker calendar(String title, String id, LocalDate initial, boolean birth) {
+        DatePicker picker = new DatePicker(initial);
+        picker.setPromptText("YYYY-MM-DD");
+        picker.setConverter(new javafx.util.converter.LocalDateStringConverter(
+                DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ISO_LOCAL_DATE));
+        picker.setDayCellFactory(calendar -> new DateCell() {
+            @Override
+            public void updateItem(LocalDate day, boolean empty) {
+                super.updateItem(day, empty);
+                setDisable(empty || day == null || (birth ? day.isAfter(LocalDate.now()) : day.isBefore(LocalDate.now())));
+            }
+        });
+        add(title, picker, id);
+        return picker;
     }
 
-    static LocalDateTime parseTime(String value) {
-        return LocalDateTime.parse(value,
-                DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
-                        .withResolverStyle(java.time.format.ResolverStyle.STRICT));
+    static LocalDate selectedDate(DatePicker picker) {
+        String value = picker.getEditor().getText().strip();
+        if (value.isEmpty()) throw new IllegalArgumentException("Choose a date from the calendar.");
+        return LocalDate.parse(value);
+    }
+
+    static LocalDateTime time(DatePicker day, TextField time) {
+        LocalDate date = selectedDate(day);
+        LocalTime clock = LocalTime.parse(required(time, "Time"),
+                DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));
+        return date.atTime(clock);
     }
 
     static char[] confirmed(PasswordField value, PasswordField repeat) {

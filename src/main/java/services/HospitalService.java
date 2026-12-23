@@ -25,6 +25,33 @@ public final class HospitalService {
         this.hospital = Checks.required(hospital);
     }
 
+    private static final List<String> medicines = List.of("Paracetamol 500mg", "Amoxicillin 500mg",
+            "Omeprazole 20mg", "Cetirizine 10mg", "Oral Rehydration Saline", "Vitamin C 500mg");
+    private static final int[] prices = {20, 80, 60, 40, 30, 50};
+
+    public List<String> availableMedicines() {
+        return medicines;
+    }
+
+    public BigDecimal medicinePrice(String name) {
+        int index = medicines.indexOf(name);
+        if (index < 0) throw new IllegalArgumentException("Choose a medicine from the list");
+        return BigDecimal.valueOf(prices[index]);
+    }
+
+    public Bill orderMedicine(String name, int quantity) throws DuplicateIdException {
+        if (!(auth.user() instanceof Patient patient))
+            throw new IllegalStateException("Sign in as a patient to place an order");
+        requireRegistered(patient);
+        if (quantity < 1 || quantity > 100) throw new IllegalArgumentException("Enter a quantity from 1 to 100");
+        BigDecimal price = medicinePrice(name);
+        String details = quantity + " x " + name + " at BDT " + price.toPlainString() + " each";
+        Bill bill = new Bill(hospital.nextRecordID("B-MED"), patient, details,
+                price.multiply(BigDecimal.valueOf(quantity)));
+        hospital.addBill(bill);
+        return bill;
+    }
+
     private void requireRegistered(Person person) {
         if (hospital.findPerson(person.getID()) != person)
             throw new IllegalArgumentException("Register " + person.getID() + " first");
@@ -40,19 +67,34 @@ public final class HospitalService {
         return visit;
     }
 
+    private Department roomDepartment(Room room) {
+        for (Department department : hospital.getDepartments()) {
+            if (department.findRoom(room.getID()) == room) return department;
+        }
+        throw new IllegalArgumentException("Room does not belong to this hospital");
+    }
+
+    public void deleteRoom(Room room) {
+        auth.requireAdministrator();
+        roomDepartment(room).removeRoom(room);
+    }
+
+    public void editRoom(Room room, String type, BigDecimal dailyRate, int extraBeds) {
+        auth.requireAdministrator();
+        roomDepartment(room);
+        BigDecimal rate = Checks.money(dailyRate);
+        if (extraBeds < 0 || extraBeds > 1000 - room.getCapacity())
+            throw new IllegalArgumentException("Enter 0 to " + (1000 - room.getCapacity()) + " additional beds");
+        room.setTypeName(type);
+        if (extraBeds > 0) room.addBeds(extraBeds);
+        room.setDailyCharge(rate);
+    }
+
     public Admission admitPatient(Patient patient, Doctor doctor, Room room) throws RoomUnavailableException {
         auth.requireDesk();
         requireRegistered(patient);
         requireRegistered(doctor);
-        boolean found = false;
-        for (Department department : hospital.getDepartments()) {
-            if (department.findRoom(room.getID()) == room) {
-                found = true;
-                break;
-            }
-        }
-        if (!found)
-            throw new IllegalArgumentException("Room does not belong to this hospital");
+        roomDepartment(room);
         return new Admission(hospital.nextRecordID("ADM"), patient, doctor, room, LocalDateTime.now());
     }
 
@@ -169,8 +211,8 @@ public final class HospitalService {
         if (auth.user() != doctor) throw new IllegalStateException("Only your own patients are available");
         ArrayList<Patient> result = new ArrayList<>();
         for (Appointment visit : doctor.getAppointments()) {
-            if (visit.getStatus() != Appointment.Status.CANCELLED && !visit.getStart().isAfter(LocalDateTime.now())
-                    && !result.contains(visit.getPatient())) result.add(visit.getPatient());
+            if (visit.getStatus() == Appointment.Status.CANCELLED) continue;
+            if (!visit.isUpcoming() && !result.contains(visit.getPatient())) result.add(visit.getPatient());
         }
         for (Patient patient : hospital.getPatients()) {
             for (Admission stay : patient.getAdmissionHistory()) {

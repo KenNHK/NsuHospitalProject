@@ -57,6 +57,12 @@ public class Department implements ID, Serializable {
         rooms.add(room);
     }
 
+    public void removeRoom(Room room) {
+        if (!room.getActiveAdmissions().isEmpty())
+            throw new IllegalStateException("Discharge all patients before deleting this room");
+        if (!rooms.remove(room)) throw new IllegalArgumentException("Room not found");
+    }
+
     public Room findRoom(String id) {
         for (Room room : rooms) {
             if (room.getID().equals(id)) return room;

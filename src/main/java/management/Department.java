@@ -1,64 +1,99 @@
 package management;
 
-import java.io.Serializable;
-import java.util.*;
 import interfaces.ID;
-import storage.Checks;
 import people.Doctor;
+import storage.RecordList;
+import java.io.Serializable;
+import java.util.ArrayList;
+import static storage.Checks.text;
 
+/*
+ * Hospital department grouping rooms and an optional head doctor.
+ * Ensures every room inside the department has a unique ID and number.
+ * The head doctor must be active and assigned to this same department.
+ */
 public class Department implements ID, Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String id;
     private final String name;
-
-    public Department(String id, String name) {
-        this.id = Checks.text(id, "id");
-        this.name = Checks.text(name, "name");
-    }
-
-    public String getID() { return id; }
-    public String getName() { return name; }
-
-    private final ArrayList<Room> rooms = new ArrayList<>();
+    private final RecordList<Room> rooms = new RecordList<Room>();
     private Doctor head;
 
+    public Department(String id, String name) {
+        this.id = text(id, "id");
+        this.name = text(name, "name");
+    }
+
+
+    @Override
+    public String getID() {
+        return id;
+    }
+
+
+    public String getName() {
+        return name;
+    }
+
+
+    // Department head assignment
     public void assignHead(Doctor doctor) {
-        if (doctor.getDepartment() != this || !doctor.isActive())
+        if (doctor == null || doctor.getDepartment() != this || !doctor.isActive()) {
             throw new IllegalArgumentException("Choose an active doctor from this department");
+        }
+
         head = doctor;
     }
 
+
     public Doctor getHead() {
-        if (head == null || !head.isActive() || head.getDepartment() != this) return null;
-        return head;
-    }
-
-    public String headName() {
-        Doctor doctor = getHead();
-        return doctor == null ? "Unassigned" : doctor.getName();
-    }
-
-    public void addRoom(Room room) {
-        for (Room other : getRooms()) {
-            if (other.getRoomNumber().toLowerCase().equals(room.getRoomNumber().toLowerCase()))
-                throw new IllegalArgumentException("Room number already used in this department");
+        if (head != null && head.isActive() && head.getDepartment() == this) {
+            return head;
         }
-        if (findRoom(room.getID()) != null)
-            throw new IllegalArgumentException("Duplicate room");
+
+        return null;
+    }
+
+
+    // Room addition with unique ID and number check
+    public void addRoom(Room room) {
+        if (rooms.containsIdIgnoreCase(room.getID())) {
+            throw new IllegalArgumentException("Duplicate room ID");
+        }
+
+        ArrayList<Room> existing = rooms.getAll();
+        for (int i = 0; i < existing.size(); i++) {
+            if (existing.get(i).getRoomNumber().equalsIgnoreCase(room.getRoomNumber())) {
+                throw new IllegalArgumentException("Room number already used in this department");
+            }
+        }
+
         rooms.add(room);
     }
 
+
     public Room findRoom(String id) {
-        for (Room room : rooms) {
-            if (room.getID().equals(id)) return room;
-        }
-        return null;
+        return rooms.findByIdIgnoreCase(id);
     }
-    public List<Room> getRooms() { return List.copyOf(rooms); }
-    public List<Room> getAvailableRooms() {
-        ArrayList<Room> available = new ArrayList<>();
-        for (Room room : rooms) {
-            if (room.isAvailable()) available.add(room);
+
+
+    public ArrayList<Room> getRooms() {
+        return rooms.getAll();
+    }
+
+
+    // Available rooms list
+    public ArrayList<Room> getAvailableRooms() {
+        ArrayList<Room> available = new ArrayList<Room>();
+        ArrayList<Room> all = rooms.getAll();
+
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).isAvailable()) {
+                available.add(all.get(i));
+            }
         }
+
         return available;
     }
 }

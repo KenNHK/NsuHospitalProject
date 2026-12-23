@@ -1,48 +1,69 @@
 package management.records;
 
-import java.util.*;
-import storage.Checks;
+import people.Doctor;
+import people.Patient;
+import storage.RecordList;
 import storage.StoreItem;
-import people.*;
-import exceptions.*;
+import java.util.ArrayList;
+import java.util.Objects;
+import static storage.Checks.text;
 
+// Doctor prescription record
 public class Prescription extends StoreItem {
+    private static final long serialVersionUID = 1L;
+
     private final Patient patient;
     private final Doctor doctor;
     private final String instructions;
+    private final RecordList<PrescriptionItem> items = new RecordList<PrescriptionItem>();
 
     public Prescription(String id, Patient patient, Doctor doctor, String instructions) {
         super(id);
-        this.patient = Checks.required(patient);
-        this.doctor = Checks.required(doctor);
-        this.instructions = Checks.text(instructions, "instructions");
+        this.patient = Objects.requireNonNull(patient);
+        this.doctor = Objects.requireNonNull(doctor);
+        this.instructions = text(instructions, "instructions");
     }
 
-    public Patient getPatient() { return patient; }
-    public Doctor getDoctor() { return doctor; }
-    public String getInstructions() { return instructions; }
 
-    private final ArrayList<PrescriptionItem> items = new ArrayList<>();
+    public Patient getPatient() {
+        return patient;
+    }
+
+
+    public Doctor getDoctor() {
+        return doctor;
+    }
+
+
+    public String getInstructions() {
+        return instructions;
+    }
+
 
     public void addItem(PrescriptionItem item) {
-        for (PrescriptionItem other : items) {
-            if (other.getID().equals(item.getID())) throw new IllegalArgumentException("Duplicate item");
+        if (!items.add(item)) {
+            throw new IllegalArgumentException("Duplicate item");
         }
-        items.add(item);
     }
+
 
     public void removeItem(String itemId) {
-        for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).getID().equals(itemId)) {
-                items.remove(i);
-                return;
-            }
-        }
+        items.removeById(itemId);
     }
 
-    public List<PrescriptionItem> getItems() { return List.copyOf(items); }
-    public int getItemCount() { return items.size(); }
+
+    public ArrayList<PrescriptionItem> getItems() {
+        return items.getAll();
+    }
+
+
+    public int getItemCount() {
+        return items.size();
+    }
+
 
     @Override
-    public String getSummary() { return getID() + " - " + items.size() + " items"; }
+    public String getSummary() {
+        return getID() + " - " + items.size() + " items";
+    }
 }
